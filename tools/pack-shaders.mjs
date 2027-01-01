@@ -1,13 +1,17 @@
 import {readdirSync,readFileSync,writeFileSync} from 'node:fs'
 
-// Loaded by render.js only after an edition is chosen. Keep title and the
-// lite-only material generator separate so other starts don't pay for them.
-const shaders={}
-for(const file of readdirSync('src').sort()){
-  if(!file.endsWith('.glsl')||file==='title.glsl'||file==='lite.glsl')continue
-  const lines=readFileSync('src/'+file,'utf8').split('\n')
-  // Retain line breaks for preprocessor directives and driver diagnostics.
-  shaders[file.slice(0,-5)]=lines.map(line=>line.split('//',1)[0].trim()).join('\n')
+// Bundle requests, never shader programs. The two backends import their own
+// scene table after launch. The title and lite generator stay independent.
+function bundle(dir,suffix,path){
+  const shaders={}
+  for(const file of readdirSync(dir).sort()){
+    if(!file.endsWith(suffix))continue
+    const key=file.slice(0,-suffix.length)
+    if(key==='title'||key==='lite')continue
+    const lines=readFileSync(dir+'/'+file,'utf8').split('\n')
+    shaders[key]=lines.map(line=>line.split('//',1)[0].trim()).join('\n')
+  }
+  writeFileSync(path,'const shaders='+JSON.stringify(shaders)+'\nexport const sceneShader=name=>shaders[name]\n')
 }
-writeFileSync(process.argv[2],
-  'const shaders='+JSON.stringify(shaders)+'\nexport const sceneShader=name=>shaders[name]\n')
+bundle('src','.glsl',process.argv[2])
+if(process.argv[3])bundle('src/gpu','.wgsl',process.argv[3])

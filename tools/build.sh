@@ -4,9 +4,10 @@ set -eu
 # Stage only public assets, shared by Pages and the downloadable archives.
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir "$stage/src"
+mkdir -p "$stage/src/gpu"
+cp src/gpu/*.js src/gpu/title.wgsl src/gpu/lite.wgsl "$stage/src/gpu/"
 cp src/*.js src/title.glsl src/lite.glsl "$stage/src/"
-node tools/pack-shaders.mjs "$stage/src/scene-shaders.js"
+node tools/pack-shaders.mjs "$stage/src/scene-shaders.js" "$stage/src/gpu/sources.js"
 cp style.css mark.svg "$stage/"
 case "${1:-full}" in
   full|pages)

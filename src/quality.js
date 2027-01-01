@@ -11,12 +11,9 @@ export const flightDelta=elapsed=>Math.max(0,Math.min(.1,elapsed))
 
 // A compositor callback can arrive while the GPU is still drawing several
 // older views. Allow one in flight and one queued, never block JS waiting.
-export class FrameQueue {
-  constructor(gl,host=globalThis){
-    this.gl=gl
+export class FrameScheduler {
+  constructor(host=globalThis){
     this.host=host
-    this.pending=[]
-    this.blockedSince=null
     this.skipped=0
     this.rescues=0
     this.resumeAfter=0
@@ -61,6 +58,15 @@ export class FrameQueue {
     if(timeout)this.rescues++
     this.resumeAfter=timeout?now+5:0
     callback(now)
+  }
+}
+
+export class FrameQueue extends FrameScheduler {
+  constructor(gl,host){
+    super(host)
+    this.gl=gl
+    this.pending=[]
+    this.blockedSince=null
   }
   ready(now){
     const gl=this.gl

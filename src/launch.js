@@ -1,5 +1,6 @@
 import {browserLanguage,localizePage,t} from './i18n.js'
 import {launchOptions,preferredMode,rememberMode} from './editions.js'
+import {webgpu} from './renderer.js'
 import {context,shaderProgram,shaderSource} from './gl.js'
 
 localizePage(browserLanguage(navigator))
@@ -11,6 +12,11 @@ const launch=launchOptions(new URLSearchParams(location.search),standalone,prefe
 // Render a still frame on the game canvas. The title has no texture or game
 // dependencies and doesn't consume GPU time while waiting for the player.
 async function backdrop(signal){
+  if(webgpu){
+    const {backdrop}=await import('./gpu/device.js')
+    if(!signal.aborted)await backdrop(document.querySelector('#space'),signal)
+    return
+  }
   const source=await shaderSource('title')
   if(signal.aborted)return
   const canvas=document.querySelector('#space')
@@ -79,7 +85,7 @@ function startScreen(){
 }
 
 // A narrow window or touch screen can still be a desktop. Check before the
-// title requests WebGL, including direct links and the standalone lite build.
+// title requests a device, including direct links and the standalone lite build.
 const phone=navigator.userAgentData?.mobile||/iPhone|iPod|Windows Phone|(?:Android|HarmonyOS).*Mobile/i.test(navigator.userAgent)
 if(phone){
   const notice=document.querySelector('#desktopOnly')

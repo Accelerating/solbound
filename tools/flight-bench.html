@@ -7,8 +7,7 @@
 <pre>Loading flight…</pre>
 <script type="module">
 import {Flight,bodies} from '/src/flight.js'
-import {createRenderer} from '/src/render.js'
-import {FrameQueue,firstFrameReady} from '/src/quality.js'
+import {createRenderer,webgpu} from '/src/renderer.js'
 
 const params=new URLSearchParams(location.search)
 const clouds=params.get('case')==='survey'&&params.get('clouds')==='1'
@@ -45,7 +44,7 @@ async function nextFrame(gl,begin,diagnose,queue){
     const now=queue?await new Promise(done=>queue.next(done)):await frame()
     return {now,skipped:(queue?.skipped||0)-skipped}
   }
-  if(!diagnose)return available()
+  if(!diagnose||!gl)return available()
   const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
   let ticks=0,readyMs=null,maxTaskGap=0,last=begin
   const tick=setInterval(()=>{
@@ -97,11 +96,12 @@ async function journeys(){
   canvas.style.height=360/devicePixelRatio+'px'
   const options={quality:'high',antialias:'auto',fov:.625,searchlight:true}
   const draw=await createRenderer(canvas,new Flight().startClock(),{mode})
-  const gl=canvas.getContext('webgl2'),queue=new FrameQueue(gl)
+  const gl=webgpu?null:canvas.getContext('webgl2'),queue=draw.queue
   const results=[]
   try{
     for(const b of targets){
       const f=(special?(b.primary?Flight.satelliteApproach(b):passes[b.id]()):new Flight()).startClock()
+      await draw.warm?.(b.id)
       const phases=[]
       let frames=0,ticks=0
       const paint=async()=>{
@@ -122,7 +122,8 @@ async function journeys(){
           if(changed||ticks%12===0)await paint()
           if(f.phase===target||(!f.guided&&f.phase!=='fall'))break
         }
-        const error=gl.getError()
+        await draw.ready()
+        const error=gl?.getError()??0
         if(error||f.body.id!==b.id||f.phase!==target||!f.pos.every(Number.isFinite))
           throw Error(b.en+' expected '+target+', got '+f.phase+' at '+f.body.en+' GL '+error)
       }
@@ -133,14 +134,34 @@ async function journeys(){
       if(!b.fatal)await leg('free')
       results.push({body:b.en,phases,frames,ticks})
     }
-    report.textContent=JSON.stringify({key:'journeys',mode,special,results})
+    report.textContent=JSON.stringify({key:'journeys',renderer:canvas.dataset.renderer,mode,special,results})
     document.body.dataset.state='done'
   }finally{queue.disable()}
+}
+
+// Isolate failures before any terrain generation or frame submission.
+// Show the current name before asking the driver to create the pipeline.
+async function pipelines(){
+  const {programs}=await import('/src/gpu/programs.js')
+  const {session}=await import('/src/gpu/device.js')
+  const gpu=await session(canvas)
+  const timings={}
+  for(const key of programs){
+    report.textContent='WebGPU · '+key+'\n'+JSON.stringify(timings,null,2)
+    await frame()
+    const start=performance.now()
+    await gpu.compile(key)
+    timings[key]=+(performance.now()-start).toFixed(1)
+  }
+  await gpu.ready()
+  report.textContent=JSON.stringify({renderer:'webgpu',pipelineMs:timings},null,2)
+  document.body.dataset.state='done'
 }
 
 async function replay(){
   const key=params.get('case')||'earth'
   if(document.hidden)throw Error("Keep the replay visible")
+  if(key==='pipelines')return pipelines()
   if(key==='journeys')return journeys()
   let interrupted=false
   document.addEventListener('visibilitychange',()=>{interrupted=true},{once:true})
@@ -160,13 +181,14 @@ async function replay(){
     previous=now
   }
   const draw=await createRenderer(canvas,f,{mode,mark})
+  await draw.warm?.(f.body.id)
   const diagnose=params.get('diagnose')==='1'
   const scale=params.get('half')==='1'?.5:1
   const options={quality:'high',antialias:'auto',fov:.625,searchlight:true}
   canvas.style.width=Math.round(scale*1280/devicePixelRatio)+'px'
   canvas.style.height=Math.round(scale*720/devicePixelRatio)+'px'
-  const gl=canvas.getContext('webgl2')
-  const queue=params.get('queue')==='0'?null:new FrameQueue(gl)
+  const gl=webgpu?null:canvas.getContext('webgl2')
+  const queue=params.get('queue')==='0'?null:draw.queue
   for(let i=0;i<start;i++)step()
   await frame()
   mark('preflight')
@@ -174,12 +196,12 @@ async function replay(){
     draw(f,options,0,false)
     if(i===0){
       mark('firstSubmit')
-      if(!await firstFrameReady(gl))throw Error('First frame did not complete')
+      if(!await draw.ready())throw Error('First frame did not complete')
       mark('firstWait')
       if(interrupted)throw Error('Replay interrupted. Reload in a foreground tab.')
       if(params.get('startup')==='1'){
-        report.textContent=JSON.stringify({key,body:body?.en,mode,startupMs,
-          resolution:canvas.width+'×'+canvas.height,error:gl.getError()})
+        report.textContent=JSON.stringify({renderer:canvas.dataset.renderer,key,body:body?.en,mode,startupMs,
+          resolution:canvas.width+'×'+canvas.height,error:gl?.getError()??0})
         document.body.dataset.state='done'
         return
       }
@@ -189,7 +211,7 @@ async function replay(){
   }
   const size=()=>canvas.width+'×'+canvas.height
   const resolution=size()
-  const timer=params.get('gpu')==='0'?null:gl.getExtension('EXT_disjoint_timer_query_webgl2')
+  const timer=!gl||params.get('gpu')==='0'?null:gl.getExtension('EXT_disjoint_timer_query_webgl2')
   const queries=[],samples=[],intervals=[],submissions=[]
   if(timer)gl.getParameter(timer.GPU_DISJOINT_EXT)
   const errors=[],longFrames=[],heights=[]
@@ -239,7 +261,8 @@ async function replay(){
   }
   const pacing=!queue?'off':queue.disabled?'unavailable':'on'
   queue?.disable()
-  const err=gl.getError()
+  await draw.ready()
+  const err=gl?.getError()??0
   if(err)errors.push(err)
   function stats(values){
     if(!values.length)return null
@@ -250,7 +273,7 @@ async function replay(){
   const recoveries=(queue?.rescues||0)-initialRescues
   const layers=clouds?
     [0,32,64].map(i=>({fromKm:heights[i],toKm:heights[i+31],...stats(intervals.slice(i,i+32))})):undefined
-  const result={layers,key,body:body?.en,startupMs,mode,resolution,frames:count,phase:f.phase,diagnose,pacing,skippedTotal,recoveries,frameMs:stats(samples),
+  const result={renderer:canvas.dataset.renderer,layers,key,body:body?.en,startupMs,mode,resolution,frames:count,phase:f.phase,diagnose,pacing,skippedTotal,recoveries,frameMs:stats(samples),
     wallMs:stats(intervals),submitMs:stats(submissions),gpuMs:stats(gpu),
     over50:samples.filter(ms=>ms>50).length,longFrames,errors}
   report.textContent=JSON.stringify(result)

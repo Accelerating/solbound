@@ -11,8 +11,8 @@ import {Flight,bodies,outerMoons,satelliteSite,sub,dot,len,height,norm,withinApp
 import {timeRates,solarReading,day,localVector,worldVector} from './ephemeris.js'
 import {watches,observe} from './observations.js'
 import {GraphicsError} from './gl.js'
-import {createRenderer} from './render.js'
-import {flightDelta,FrameQueue,firstFrameReady} from './quality.js'
+import {createRenderer} from './renderer.js'
+import {flightDelta} from './quality.js'
 import {initAudio,beep,sound,landingSound} from './audio.js'
 
 const $=id=>document.getElementById(id)
@@ -806,8 +806,17 @@ window.addEventListener('blur',()=>{clearKeys();drag=null;releaseMouse()})
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&render&&!panel&&lossAt===null){show('pause');sound(f,0)}
 })
-let queue
+let queue,graphicsFailed=false
+canvas.addEventListener('graphicsfailure',event=>{
+  graphicsFailed=true
+  clearKeys()
+  releaseMouse()
+  sound(f,0)
+  document.body.classList.remove('ready')
+  text('progress',event.detail.message)
+})
 function frame(now){
+  if(graphicsFailed)return
   const elapsed=Math.max(0,(now-last)/1000)
   const advance=flightDelta(elapsed)
   last=now
@@ -884,13 +893,15 @@ try{
   const message=surfaceStart?t('surfaceLoad',{body:f.body.name}):f.body.id===2?t('venusLoad'):
     t(mode==='lite'?'skyLoad':'preparing')
   text('progress',message)
-  const draw=await createRenderer(canvas,f,{mode})
-  const gl=canvas.getContext('webgl2')
+  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+  const draw=await createRenderer(canvas,f,{mode,progress:(count,total)=>{
+    if(!graphicsFailed)text('progress',t('gpuPreparing',{count,total}))
+  }})
+  if(canvas.dataset.renderer==='webgpu')text('progress',t('gpuFirstFrame'))
   draw(f,options,0,hud)
-  await firstFrameReady(gl)
-  if(gl.isContextLost())throw new GraphicsError('graphicsError')
+  await draw.ready()
   render=draw
-  queue=new FrameQueue(gl)
+  queue=draw.queue
   last=performance.now()
   document.body.classList.add('ready')
   requestAnimationFrame(frame)
