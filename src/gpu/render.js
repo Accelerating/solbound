@@ -1,7 +1,7 @@
 import {session,timed} from './device.js'
 import {atlases,rocky} from './textures.js'
 import {FrameScheduler,Resolution,History,flightDelta} from '../quality.js'
-import {bloomSizes} from '../scene.js'
+import {targets} from './targets.js'
 import {identity,localVector,worldVector} from '../ephemeris.js'
 import {impactFrame,earthWidths,venusWidths,satelliteTiles,openOcean} from '../terrain.js'
 import {failure} from '../failure.js'
@@ -36,22 +36,6 @@ export class GPUFrameQueue extends FrameScheduler {
       this.gpu.fail(error)
     })
   }
-}
-
-function targets(gpu,w,h,hdr){
-  const images=[]
-  function image(name,format='rgba16float',x=w,y=h){
-    const tex=gpu.texture(name,x,y,format)
-    images.push(tex)
-    return tex.view
-  }
-  const bloom=hdr?bloomSizes(w,h).map(([x,y],i,levels)=>({
-    down:image('down','rgba16float',x,y),
-    up:i<levels.length-1?image('up','rgba16float',x,y):null
-  })):[]
-  const scenes=[image('current'),image('previous')]
-  return {w,h,hdr,bloom,scenes,sky:image('sky','rgba8unorm'),depth:image('depth','depth24plus'),
-    hit:image('hit','rgba32float'),a:image('a'),b:image('b'),destroy:()=>images.forEach(t=>t.destroy())}
 }
 
 function ringIce(gpu,pass,inputs,eye,f,fov,w,h,fidelity){

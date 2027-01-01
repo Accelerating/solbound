@@ -10,8 +10,8 @@ import {galacticAxes} from './starfield.js'
 import {Flight,bodies,outerMoons,satelliteSite,sub,dot,len,height,norm,withinApproach,earthSite,moonSite,marsSite,jupiterAxes,uranusSite,uranusAxes,neptuneSite,saturnSite,ringPosition} from './flight.js'
 import {timeRates,solarReading,day,localVector,worldVector} from './ephemeris.js'
 import {watches,observe} from './observations.js'
-import {GraphicsError} from './gl.js'
-import {createRenderer} from './renderer.js'
+import {GraphicsError} from './gpu/device.js'
+import {createRenderer} from './gpu/render.js'
 import {flightDelta} from './quality.js'
 import {initAudio,beep,sound,landingSound} from './audio.js'
 
@@ -897,7 +897,7 @@ try{
   const draw=await createRenderer(canvas,f,{mode,progress:(count,total)=>{
     if(!graphicsFailed)text('progress',t('gpuPreparing',{count,total}))
   }})
-  if(canvas.dataset.renderer==='webgpu')text('progress',t('gpuFirstFrame'))
+  text('progress',t('gpuFirstFrame'))
   draw(f,options,0,hud)
   await draw.ready()
   render=draw

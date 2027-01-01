@@ -7,7 +7,7 @@
 <pre>Loading flight…</pre>
 <script type="module">
 import {Flight,bodies} from '/src/flight.js'
-import {createRenderer,webgpu} from '/src/renderer.js'
+import {createRenderer} from '/src/gpu/render.js'
 
 const params=new URLSearchParams(location.search)
 const clouds=params.get('case')==='survey'&&params.get('clouds')==='1'
@@ -35,34 +35,26 @@ const routes={
   turn:[0,2,120,()=>Flight.trial(bodies[10],true)]
 }
 
-// Only in diagnostic runs. While waiting for the next animation callback,
-// see whether ordinary tasks can still run and whether the submitted draw
-// has completed. A signalled fence does not imply a displayed frame.
-async function nextFrame(gl,begin,diagnose,queue){
+// Compare main-thread task gaps with animation delays on slow frames.
+async function nextFrame(begin,diagnose,queue){
   async function available(){
     const skipped=queue?.skipped||0
     const now=queue?await new Promise(done=>queue.next(done)):await frame()
     return {now,skipped:(queue?.skipped||0)-skipped}
   }
-  if(!diagnose||!gl)return available()
-  const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
-  let ticks=0,readyMs=null,maxTaskGap=0,last=begin
+  if(!diagnose)return available()
+  let ticks=0,maxTaskGap=0,last=begin
   const tick=setInterval(()=>{
     const t=performance.now()
     maxTaskGap=Math.max(maxTaskGap,t-last)
     last=t
     ticks++
-    if(fence&&readyMs===null&&t-begin>=80){
-      const status=gl.clientWaitSync(fence,0,0)
-      if(status===gl.ALREADY_SIGNALED||status===gl.CONDITION_SATISFIED)readyMs=Math.round(t-begin)
-    }
   },16)
   try{
     const timing=await available()
-    return {...timing,ticks,readyMs,maxTaskGap:Math.round(Math.max(maxTaskGap,performance.now()-last))}
+    return {...timing,ticks,maxTaskGap:Math.round(Math.max(maxTaskGap,performance.now()-last))}
   }finally{
     clearInterval(tick)
-    if(fence)gl.deleteSync(fence)
   }
 }
 
@@ -96,12 +88,12 @@ async function journeys(){
   canvas.style.height=360/devicePixelRatio+'px'
   const options={quality:'high',antialias:'auto',fov:.625,searchlight:true}
   const draw=await createRenderer(canvas,new Flight().startClock(),{mode})
-  const gl=webgpu?null:canvas.getContext('webgl2'),queue=draw.queue
+  const queue=draw.queue
   const results=[]
   try{
     for(const b of targets){
       const f=(special?(b.primary?Flight.satelliteApproach(b):passes[b.id]()):new Flight()).startClock()
-      await draw.warm?.(b.id)
+      await draw.warm(b.id)
       const phases=[]
       let frames=0,ticks=0
       const paint=async()=>{
@@ -123,9 +115,8 @@ async function journeys(){
           if(f.phase===target||(!f.guided&&f.phase!=='fall'))break
         }
         await draw.ready()
-        const error=gl?.getError()??0
-        if(error||f.body.id!==b.id||f.phase!==target||!f.pos.every(Number.isFinite))
-          throw Error(b.en+' expected '+target+', got '+f.phase+' at '+f.body.en+' GL '+error)
+        if(f.body.id!==b.id||f.phase!==target||!f.pos.every(Number.isFinite))
+          throw Error(b.en+' expected '+target+', got '+f.phase+' at '+f.body.en)
       }
       report.textContent=JSON.stringify({mode,testing:b.en,results})
       await paint()
@@ -181,13 +172,12 @@ async function replay(){
     previous=now
   }
   const draw=await createRenderer(canvas,f,{mode,mark})
-  await draw.warm?.(f.body.id)
+  await draw.warm(f.body.id)
   const diagnose=params.get('diagnose')==='1'
   const scale=params.get('half')==='1'?.5:1
   const options={quality:'high',antialias:'auto',fov:.625,searchlight:true}
   canvas.style.width=Math.round(scale*1280/devicePixelRatio)+'px'
   canvas.style.height=Math.round(scale*720/devicePixelRatio)+'px'
-  const gl=webgpu?null:canvas.getContext('webgl2')
   const queue=params.get('queue')==='0'?null:draw.queue
   for(let i=0;i<start;i++)step()
   await frame()
@@ -201,20 +191,17 @@ async function replay(){
       if(interrupted)throw Error('Replay interrupted. Reload in a foreground tab.')
       if(params.get('startup')==='1'){
         report.textContent=JSON.stringify({renderer:canvas.dataset.renderer,key,body:body?.en,mode,startupMs,
-          resolution:canvas.width+'×'+canvas.height,error:gl?.getError()??0})
+          resolution:canvas.width+'×'+canvas.height})
         document.body.dataset.state='done'
         return
       }
     }
     queue?.submitted()
-    await nextFrame(gl,performance.now(),false,queue)
+    await nextFrame(performance.now(),false,queue)
   }
   const size=()=>canvas.width+'×'+canvas.height
   const resolution=size()
-  const timer=!gl||params.get('gpu')==='0'?null:gl.getExtension('EXT_disjoint_timer_query_webgl2')
-  const queries=[],samples=[],intervals=[],submissions=[]
-  if(timer)gl.getParameter(timer.GPU_DISJOINT_EXT)
-  const errors=[],longFrames=[],heights=[]
+  const samples=[],intervals=[],submissions=[],longFrames=[],heights=[]
   let before=await frame(),skippedTotal=0
   const initialRescues=queue?.rescues||0
   for(let i=0;i<count;i++){
@@ -223,17 +210,11 @@ async function replay(){
     if(key==='turn')f.rotate(.055*Math.sign(Math.cos((i+.5)*Math.PI/60)),0)
     if(key==='survey'&&!body.fatal)f.rotate(.055*Math.sign(Math.cos((i+.5)*Math.PI/30)),0)
     const simulated=performance.now()
-    if(timer){
-      const query=gl.createQuery()
-      queries.push(query)
-      gl.beginQuery(timer.TIME_ELAPSED_EXT,query)
-    }
     draw(f,options,stride/60,false)
-    if(timer)gl.endQuery(timer.TIME_ELAPSED_EXT)
     queue?.submitted()
     if(size()!==resolution)throw Error('Resolution changed')
     const cpu=performance.now()-begin
-    const {now,skipped,...probe}=await nextFrame(gl,begin,diagnose,queue)
+    const {now,skipped,...probe}=await nextFrame(begin,diagnose,queue)
     skippedTotal+=skipped
     const wall=performance.now()-begin
     if(interrupted)throw Error('Replay interrupted. Reload in a foreground tab.')
@@ -247,23 +228,9 @@ async function replay(){
     samples.push(now-before)
     before=now
   }
-  // Read only completed timings, outside the measurement window. Discard
-  // the batch when the graphics clock is interrupted or unavailable.
-  const gpu=[]
-  if(timer){
-    const ready=()=>gl.getQueryParameter(queries.at(-1),gl.QUERY_RESULT_AVAILABLE)
-    for(let i=0;i<60&&!ready();i++)await frame()
-    if(ready()&&!gl.getParameter(timer.GPU_DISJOINT_EXT)&&queries.every(q=>gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))){
-      for(const q of queries)gpu.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6)
-    }
-    for(const q of queries)gl.deleteQuery(q)
-    for(const row of longFrames)row.gpuMs=gpu.length?Math.round(gpu[row.index]):null
-  }
   const pacing=!queue?'off':queue.disabled?'unavailable':'on'
   queue?.disable()
   await draw.ready()
-  const err=gl?.getError()??0
-  if(err)errors.push(err)
   function stats(values){
     if(!values.length)return null
     const sorted=values.slice().sort((a,b)=>a-b)
@@ -274,8 +241,8 @@ async function replay(){
   const layers=clouds?
     [0,32,64].map(i=>({fromKm:heights[i],toKm:heights[i+31],...stats(intervals.slice(i,i+32))})):undefined
   const result={renderer:canvas.dataset.renderer,layers,key,body:body?.en,startupMs,mode,resolution,frames:count,phase:f.phase,diagnose,pacing,skippedTotal,recoveries,frameMs:stats(samples),
-    wallMs:stats(intervals),submitMs:stats(submissions),gpuMs:stats(gpu),
-    over50:samples.filter(ms=>ms>50).length,longFrames,errors}
+    wallMs:stats(intervals),submitMs:stats(submissions),
+    over50:samples.filter(ms=>ms>50).length,longFrames}
   report.textContent=JSON.stringify(result)
   document.body.dataset.state='done'
 }

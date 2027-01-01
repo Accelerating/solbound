@@ -61,50 +61,6 @@ export class FrameScheduler {
   }
 }
 
-export class FrameQueue extends FrameScheduler {
-  constructor(gl,host){
-    super(host)
-    this.gl=gl
-    this.pending=[]
-    this.blockedSince=null
-  }
-  ready(now){
-    const gl=this.gl
-    while(this.pending.length){
-      const sync=this.pending[0]
-      const status=gl.clientWaitSync(sync,0,0)
-      if(status===gl.WAIT_FAILED){
-        // Broken sync support must not leave the player stuck forever.
-        this.disable()
-        break
-      }
-      if(status===gl.TIMEOUT_EXPIRED)break
-      gl.deleteSync(sync)
-      this.pending.shift()
-    }
-    // First use of a shader can delay the very first poll for seconds.
-    // Time only a full queue that is actively blocking new draws.
-    if(this.pending.length<2)this.blockedSince=null
-    else{
-      this.blockedSince??=now
-      if(now-this.blockedSince>2000)this.disable()
-    }
-    return this.pending.length<2
-  }
-  submitted(){
-    if(this.disabled)return
-    const gl=this.gl
-    const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
-    if(sync)this.pending.push(sync)
-    else this.disable()
-  }
-  disable(){
-    for(const sync of this.pending)this.gl.deleteSync(sync)
-    this.pending.length=0
-    this.disabled=true
-  }
-}
-
 export class Resolution {
   constructor(){
     this.levels=new Map()
@@ -177,7 +133,7 @@ export class Resolution {
 
 // Two complementary subpixel samples. The history is the previous *raw*
 // exterior view, never the HUD, cockpit reflections or another accumulated
-// frame. Positions are differenced in double precision before going to GL.
+// frame. Positions are differenced in double precision before upload to the GPU.
 export class History {
   sample(f,view,fov,w,h,dt,enabled,revision){
     const id=f.body.id
@@ -207,22 +163,4 @@ export class History {
     now.shift=old.shift>0?-shift:shift
     return now
   }
-}
-
-// A driver may compile a pipeline on its first draw, long after linking.
-// Keep the loading UI responsive without advancing flight behind it.
-export async function firstFrameReady(gl,timeout=15000){
-  const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
-  if(!fence)return false
-  try{
-    gl.flush()
-    const deadline=performance.now()+timeout
-    while(performance.now()<deadline){
-      const state=gl.clientWaitSync(fence,0,0)
-      if(state!==gl.TIMEOUT_EXPIRED)
-        return state===gl.ALREADY_SIGNALED||state===gl.CONDITION_SATISFIED
-      await new Promise(resolve=>setTimeout(resolve,8))
-    }
-    return false
-  }finally{gl.deleteSync(fence)}
 }

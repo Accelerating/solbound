@@ -2,11 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {setImmediate} from 'node:timers/promises'
-import {pack,timed} from '../src/gpu/device.js'
+import {GraphicsError,pack,timed,session} from '../src/gpu/device.js'
 import {fields} from '../src/gpu/layout.js'
 import {shader,programs} from '../src/gpu/programs.js'
 import {closePass,GPUFrameQueue} from '../src/gpu/render.js'
-import {GraphicsError} from '../src/gl.js'
+
+test('An unavailable WebGPU adapter fails before requesting a canvas context',async t=>{
+  t.mock.getter(globalThis,'navigator',()=>({gpu:{requestAdapter:async()=>null}}))
+  const canvas={getContext(){assert.fail('No adapter')}}
+  await assert.rejects(session(canvas),GraphicsError)
+})
 
 test('WGSL frame layout preserves signed IDs, flags, mat3 columns and vec3 array stride',()=>{
   const data=pack({alt:12.5,nearID:9,firstRow:-3,hdrScene:true,center:[1,2,3,4,5,6],

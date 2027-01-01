@@ -83,8 +83,8 @@ sh tools/pack-textures.sh
 
 高清源图更新后，在项目根目录运行 `sh tools/build-medium.sh`。该命令将两边的分辨率各减半，生成 `tools/texture-sources/medium/` 下与原图同名的文件。水星高程保留为无损 PNG。接着运行发布编码步骤，核对预览图与两档的下载量。
 
-轻量版的 `src/lite.glsl` 复用 `src/sky.glsl` 中的噪声函数。在离屏帧缓冲中按 `maps` 的顺序生成纹理，无需图像文件。可用 `pnpm build:lite` 生成不含 `textures/` 的压缩包，解压部署后测试星图和水星地表。
+轻量版的 `src/gpu/lite.wgsl` 复用 `src/gpu/sky.wgsl` 中的噪声函数。在离屏帧缓冲中按 `maps` 的顺序生成纹理，无需图像文件。可用 `pnpm build:lite` 生成不含 `textures/` 的压缩包，解压部署后测试星图和水星地表。
 
 ## 水星、月球和火星的局部地形
 
-`src/mercury-terrain.js` 在 Web Worker 中用固定随机种子生成撞击坑和岩块。火星只复用岩块，台地和沙丘由 `mars-field.glsl` 在 GPU 上生成。红、绿通道共同存储 12 位高度，蓝通道存储材质变化。修改生成算法、尺寸或编码时，请同步更新 `src/mercury-worker.js` 中的缓存版本和相应采样测试。无需制作或部署这两张 PNG。
+`src/mercury-terrain.js` 在 Web Worker 中用固定随机种子生成撞击坑和岩块。火星只复用岩块，台地和沙丘由 `src/gpu/mars-field.wgsl` 在 GPU 上生成。红、绿通道共同存储 12 位高度，蓝通道存储材质变化。修改生成算法、尺寸或编码时，请同步更新 `src/mercury-worker.js` 中的缓存版本和相应采样测试。无需制作或部署这两张 PNG。

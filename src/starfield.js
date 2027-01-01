@@ -1,5 +1,4 @@
-import {cross,dot,norm} from './vector.js'
-import {GraphicsError} from './gl.js'
+import {cross,norm} from './vector.js'
 
 // A fixed galactic frame for this solar system. Camera translation never
 // moves the sky. The same basis projects the diffuse map and the stars.
@@ -53,75 +52,4 @@ export function starCatalogue(){
     }
   }
   return data
-}
-
-// One screen-sized layer feeds the ordinary ray tracer. Planets, rings,
-// atmospheric extinction and exposure are applied afterwards, exactly once.
-export function createStarfield(gl,skyProgram,starProgram,atlas,maps){
-  function pass(program){
-    gl.useProgram(program)
-    const uniform=name=>gl.getUniformLocation(program,name)
-    gl.uniform1i(uniform('dust'),15)
-    gl.uniform1i(uniform('survey'),0)
-    return {program,frame:uniform('frame'),lens:uniform('lens'),size:uniform('size')}
-  }
-  const background=pass(skyProgram),stars=pass(starProgram)
-  const data=starCatalogue(),count=data.length/stride
-  const vao=gl.createVertexArray()
-  gl.bindVertexArray(vao)
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW)
-  for(let i=0;i<2;i++){
-    gl.enableVertexAttribArray(i)
-    gl.vertexAttribPointer(i,3,gl.FLOAT,false,stride*4,i*12)
-    gl.vertexAttribDivisor(i,1)
-  }
-  gl.bindVertexArray(null)
-  gl.bindBuffer(gl.ARRAY_BUFFER,null)
-  const target=gl.createFramebuffer(),sky=gl.createTexture()
-  let width=0,height=0,zoom,pose,version
-  return (basis,fov,w,h,surveySize)=>{
-    gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D,sky)
-    const resized=w!==width||h!==height
-    if(!resized&&fov===zoom&&version===surveySize&&basis.every((v,i)=>Math.abs(pose[i]-v)<1e-8))return
-    gl.bindFramebuffer(gl.FRAMEBUFFER,target)
-    if(resized){
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
-      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,sky,0)
-      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new GraphicsError('graphicsError')
-      width=w;height=h
-    }
-    zoom=fov;pose=basis;version=surveySize
-    // Borrow the solar atlas unit only while rendering the background.
-    gl.bindTexture(gl.TEXTURE_2D,maps[0])
-    gl.activeTexture(gl.TEXTURE0+15)
-    gl.bindTexture(gl.TEXTURE_2D,atlas)
-    const frame=[]
-    for(let i=0;i<9;i+=3){
-      const v=basis.slice(i,i+3)
-      for(const axis of galacticAxes)frame.push(dot(v,axis))
-    }
-    function setup(p){
-      gl.useProgram(p.program)
-      gl.uniformMatrix3fv(p.frame,false,frame)
-      gl.uniform2f(p.size,w,h)
-      gl.uniform2f(p.lens,fov*w/h,fov)
-    }
-    setup(background)
-    gl.drawArrays(gl.TRIANGLES,0,3)
-    setup(stars)
-    gl.enable(gl.BLEND)
-    gl.blendFunc(gl.ONE,gl.ONE)
-    gl.bindVertexArray(vao)
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count)
-    gl.bindVertexArray(null)
-    gl.disable(gl.BLEND)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
-    gl.bindTexture(gl.TEXTURE_2D,maps[15])
-    gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D,sky)
-  }
 }

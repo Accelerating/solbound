@@ -34,9 +34,9 @@ test('The bilingual catalog covers HTML and literal keys with matching placehold
     assert.doesNotMatch(en,/\p{Script=Han}/u,key)
     assert.deepEqual(slots(en),slots(zh),key)
   }
-  for(const file of ['index.html',...['app','launch','gl','render','flight','failure','voyage','expedition'].map(n=>'src/'+n+'.js')]){
+  for(const file of ['index.html',...['app','launch','gpu/device','gpu/render','flight','failure','voyage','expedition'].map(n=>'src/'+n+'.js')]){
     const source=readFileSync(new URL('../'+file,import.meta.url),'utf8')
-    for(const [,key] of source.matchAll(/(?:data-(?:i18n|label)="|\bt\(')(\w+)["'](?!\s*\+)/g)){
+    for(const [,key] of source.matchAll(/(?:data-(?:i18n|label)="|(?:\bt|new GraphicsError)\(')(\w+)["'](?!\s*\+)/g)){
       assert.ok(Object.hasOwn(messages,key),file+' missing '+key)
     }
   }

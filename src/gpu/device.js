@@ -1,6 +1,11 @@
 import {fields} from './layout.js'
 import {pipeline} from './programs.js'
-import {GraphicsError} from '../gl.js'
+import {t} from '../i18n.js'
+
+// Only localized errors should reach the loader. Keep raw driver logs in the console.
+export class GraphicsError extends Error{
+  constructor(key,values){super(t(key,values))}
+}
 
 const offsets={}
 let words=0

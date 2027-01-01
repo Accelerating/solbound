@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {MapCache} from '../src/resources.js'
-import {Resolution,History,flightDelta,FrameQueue,firstFrameReady} from '../src/quality.js'
+import {Resolution,History,flightDelta,FrameScheduler} from '../src/quality.js'
 import {Flight,bodies} from '../src/flight.js'
 import {previewRelief,terrainSampler} from '../src/terrain.js'
 import {add,scale,norm} from '../src/vector.js'
@@ -165,73 +165,6 @@ test('A delayed animation callback cannot advance a quarter second of flight in 
   assert.equal(flightDelta(1.017),.1)
 })
 
-function syncDevice(){
-  return {
-    SYNC_GPU_COMMANDS_COMPLETE:1,TIMEOUT_EXPIRED:2,WAIT_FAILED:3,ALREADY_SIGNALED:4,
-    live:new Set(),
-    fenceSync(type,flags){
-      assert.equal(type,this.SYNC_GPU_COMMANDS_COMPLETE)
-      assert.equal(flags,0)
-      const sync={status:this.TIMEOUT_EXPIRED}
-      this.live.add(sync)
-      return sync
-    },
-    clientWaitSync(sync,flags,timeout){
-      assert.equal(flags,0)
-      assert.equal(timeout,0)
-      return sync.status
-    },
-    deleteSync(sync){assert.ok(this.live.delete(sync))}
-  }
-}
-
-test('The draw queue polls without waiting and retires completed frames in order',()=>{
-  const gl=syncDevice(),q=new FrameQueue(gl)
-  assert.ok(q.ready(0))
-  q.submitted()
-  assert.ok(q.ready(16))
-  q.submitted()
-  for(let t=32;t<160;t+=16)assert.equal(q.ready(t),false)
-  const [first,second]=gl.live
-  first.status=gl.ALREADY_SIGNALED
-  assert.ok(q.ready(160))
-  assert.deepEqual([...gl.live],[second])
-  second.status=gl.ALREADY_SIGNALED
-  assert.ok(q.ready(176))
-  assert.equal(gl.live.size,0)
-})
-
-test('A late first poll after a cold shader draw keeps queue protection active',()=>{
-  const gl=syncDevice(),q=new FrameQueue(gl)
-  q.submitted()
-  assert.ok(q.ready(6700))
-  q.submitted()
-  assert.equal(q.ready(6750),false)
-  const [first,second]=gl.live
-  first.status=gl.ALREADY_SIGNALED
-  assert.ok(q.ready(6920))
-  q.submitted()
-  assert.equal(q.ready(9550),false)
-  second.status=gl.ALREADY_SIGNALED
-  assert.ok(q.ready(9600))
-  assert.ok(!q.disabled)
-})
-
-test('Failed or permanently pending GPU markers cannot freeze the flight loop',()=>{
-  for(const error of ['failed','timeout','allocation']){
-    const gl=syncDevice(),q=new FrameQueue(gl)
-    q.submitted()
-    if(error==='failed')[...gl.live][0].status=gl.WAIT_FAILED
-    if(error==='allocation')gl.fenceSync=()=>null
-    q.submitted()
-    if(error==='timeout')assert.equal(q.ready(32),false)
-    assert.ok(q.ready(error==='timeout'?2050:33))
-    q.submitted()
-    assert.equal(gl.live.size,0)
-    assert.equal(q.disabled,true)
-  }
-})
-
 test('A missing animation callback can recover in front without double draws or background ticks',()=>{
   let raf,timer,now
   const host={
@@ -243,11 +176,13 @@ test('A missing animation callback can recover in front without double draws or 
   raf=timer=null
   function animation(t){const fn=raf;raf=null;fn(t)}
   function tick(t){now=t;const {fn}=timer;timer=null;fn()}
-  const gl=syncDevice(),q=new FrameQueue(gl,host)
+  const q=new FrameScheduler(host)
+  let pending=0
+  q.ready=()=>pending<2
   const draws=[]
   function draw(t){
     draws.push(t)
-    q.submitted()
+    pending++
     q.next(draw)
   }
   q.next(draw)
@@ -260,7 +195,7 @@ test('A missing animation callback can recover in front without double draws or 
   animation(136) // No space in the queue.
   assert.equal(timer.delay,8)
   assert.deepEqual(draws,[16,116])
-  for(const fence of gl.live)fence.status=gl.ALREADY_SIGNALED
+  pending=0
   tick(144)
   animation(166)
   assert.equal(timer.delay,100)
@@ -283,24 +218,4 @@ test('Automatic detail transitions are bounded and reversible, explicit quality 
   assert.equal(r.detail(760000,0),0)
   r.budget({alt:120},'high',0,false,2000000)
   assert.equal(r.detail(2080000,0),1)
-})
-
-test('First draw polls without blocking and releases its fence on success, failure and timeout',async()=>{
-  const fence={},states=[0,1,2]
-  let deleted=0,flushed=0
-  const gl={TIMEOUT_EXPIRED:0,CONDITION_SATISFIED:1,ALREADY_SIGNALED:3,
-    fenceSync:()=>fence,flush(){flushed++},
-    clientWaitSync(sync,flags,timeout){
-      assert.equal(sync,fence)
-      assert.equal(flags,0)
-      assert.equal(timeout,0)
-      return states.shift()
-    },
-    deleteSync(sync){assert.equal(sync,fence);deleted++}}
-  assert.ok(await firstFrameReady(gl))
-  assert.equal(await firstFrameReady(gl),false)
-  assert.equal(await firstFrameReady(gl,0),false)
-  assert.equal(await firstFrameReady({...gl,fenceSync:()=>null}),false)
-  assert.equal(flushed,3)
-  assert.equal(deleted,3)
 })

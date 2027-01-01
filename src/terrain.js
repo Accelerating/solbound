@@ -46,37 +46,7 @@ export function impactFrame(n,body){
   return {pole,tangent,tiles,uv,basinOrigin}
 }
 
-// Snapshot only the required channels of the current planet when its maps
-// become available. All subsequent flight queries use this CPU snapshot.
-// R8 and RGB8 are both readable as RGBA8. Stripes bound temporary memory.
-export function readField(gl,texture,width,height,channels,level=0){
-  const prev=gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)
-  const target=gl.createFramebuffer()
-  try{
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,target)
-    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,level)
-    if(gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)
-      throw Error('Could not read the elevation field')
-    const stride=channels.length
-    const data=new Uint8Array(width*height*stride)
-    const rows=Math.min(256,height),bytes=new Uint8Array(width*rows*4)
-    for(let y=0,p=0;y<height;y+=rows){
-      const h=Math.min(rows,height-y)
-      gl.readPixels(0,y,width,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes)
-      for(let i=0;i<width*h*4;i+=4){
-        data[p++]=bytes[i+channels[0]]
-        if(stride>1)data[p++]=bytes[i+channels[1]]
-        if(stride>2)data[p++]=bytes[i+channels[2]]
-      }
-    }
-    return {width,height,stride,data}
-  }finally{
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,prev)
-    gl.deleteFramebuffer(target)
-  }
-}
-
-// WebGL LINEAR sampling, including half-texel centres. Tile maps repeat on
+// Linear texture sampling, including half-texel centres. Tile maps repeat on
 // both axes. Planet maps clamp in latitude and wrap across the date line.
 function marsElevation(value){
   const h=value/255
@@ -125,7 +95,7 @@ function triplanar(n,r,field,venus,sand){
   return h
 }
 // Europa's three major fracture systems cross the 72 km tile boundaries.
-// Match europaFaults / europaRelief in satellite.glsl. The coordinate
+// Match europaFaults / europaRelief in satellite.wgsl. The coordinate
 // along a fracture bends the central cut and both lips together.
 function europaRelief([u,v,w],radius){
   const x=u*radius,y=v*radius,z=(w-1)*radius

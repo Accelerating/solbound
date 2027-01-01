@@ -13,7 +13,7 @@ pnpm dev --local
 
 打开 [SolBound](http://127.0.0.1:5173/)，按 **M** 选择目的地。也可以直接试飞 [朝日升空](http://127.0.0.1:5173/?trial=earth&start=sunward&mode=balanced)、[土星穿环](http://127.0.0.1:5173/?approach=saturn&start=rings&mode=balanced) 或 [木卫二冰谷](http://127.0.0.1:5173/?trial=europa&mode=lite)。
 
-默认优先使用 WebGPU，浏览器未提供 WebGPU 接口时使用 WebGL 2。请通过本机地址或 HTTPS 试玩。可固定使用 [WebGPU](http://127.0.0.1:5173/?renderer=webgpu) 或 [WebGL 2](http://127.0.0.1:5173/?renderer=webgl) 对比画面。[逐条检查 WebGPU 管线](http://127.0.0.1:5173/tools/flight-bench.html?case=pipelines) 仅在本地开发服务开放。
+游戏仅使用 WebGPU。请开启硬件加速，通过本机地址或 HTTPS 访问。局域网 IP 的普通 HTTP 地址无法使用 WebGPU。运行本地开发服务后可[逐条检查渲染管线](http://127.0.0.1:5173/tools/flight-bench.html?case=pipelines)。
 
 | 按键 | 操作 |
 | --- | --- |

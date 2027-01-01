@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/texture-sources"
-# Match the WebGL slots and CSS thumbnails. Crop out both height layers,
+# Match the texture slots and CSS thumbnails. Crop out both height layers,
 # tinting the Viking grayscale mosaic for the non-shader map view.
 magick \
   \( stars_milky_way.jpg mercury-mdis.jpg venus.jpg -resize 512x256 +append \) \

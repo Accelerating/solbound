@@ -1,4 +1,4 @@
-// One offscreen pass per map. Only the seeded randMap from sky.glsl is sampled.
+// One offscreen pass per map. Only the seeded randMap from sky.wgsl is sampled.
 // Evaluate weather and continents in unit sphere coordinates to close the seam.
 fn ridge(p: vec3f) -> f32 {
   return 1. - abs(2.*fbm(p) - 1.);
