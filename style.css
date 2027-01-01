@@ -1,0 +1,511 @@
+:root{--accent:#ffd075;--dim:#b8c2ce;--edge:clamp(25px,3.55vw,80px);--mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden],.sprite{display:none!important}
+body{height:100dvh;background:#020408;color:#f7faff;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif;user-select:none;margin:0;overflow:hidden}
+canvas,#hud,#overlay,#loader{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+canvas{cursor:grab}canvas:active{cursor:grabbing}
+svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px;flex-shrink:0}
+button{display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid #bccfe237;color:inherit;background:#09101b85;border-radius:7px;font:inherit;cursor:pointer;letter-spacing:.05em;transition:background .18s,border-color .18s}
+button:hover,button:focus-visible{background:#3341549e;border-color:#e3f0ff88}
+button:active{background:#555e698a}
+#loader{z-index:5;background:#020408de;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font:bold 22px Arial;letter-spacing:.1em}
+#loader img{width:60px}#progress{text-align:center;color:var(--dim);letter-spacing:.14em;font:13px/1.7 var(--mono);max-width:80%}
+@media(prefers-reduced-motion:no-preference){
+  #loader img{animation:signal 1.3s ease-in-out infinite alternate}
+  @keyframes signal{from{opacity:.48}to{opacity:1;filter:drop-shadow(0 0 12px #ffd07555)}}
+}
+#hud{pointer-events:none;background:linear-gradient(#0007108a,transparent 16%,transparent 72%,#00050ad9);text-shadow:0 1px 6px #000;opacity:0;transition:opacity .35s}
+.ready #hud{opacity:1}.ready #loader{display:none}#hud button{pointer-events:auto}
+header,footer{position:absolute;left:var(--edge);right:var(--edge);display:flex;align-items:center;justify-content:space-between}
+header{top:clamp(22px,4.3vh,58px)}
+.brand{display:flex;align-items:center;gap:13px;font:700 21px Arial,sans-serif;letter-spacing:.055em}
+.brand img{width:38px}
+#desktopOnly{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;background:radial-gradient(ellipse at 50% 136%,#f8b45555,transparent 55%),linear-gradient(#03060b,#0b121d)}
+#desktopOnly h1{margin:36px 0 12px;font-size:20px}
+#desktopOnly p{max-width:320px;padding-inline:12px;text-wrap:balance;margin:0;color:var(--dim);line-height:1.9;letter-spacing:.07em}
+.mode{margin-left:22px;padding-left:22px;border-left:1px solid #c0d8ea52;display:flex;align-items:center;gap:9px;color:#e3eaf2;font-size:13px;letter-spacing:2px;line-height:18px}
+.mode i{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 9px #ffc75e8a}
+nav [data-act=lamp][aria-pressed=true]{color:var(--accent);border-color:#ffd07566;background:#201e19ab}
+nav{margin-left:auto;display:flex;gap:12px}
+nav button,.dialogHead button{width:41px;height:41px}
+#compass{position:absolute;width:min(33vw,490px);height:44px;left:50%;transform:translateX(-50%);overflow:hidden;mask-image:linear-gradient(to right,transparent,#000 18% 82%,transparent)}
+#compass:before{content:"";position:absolute;left:50%;bottom:1px;transform:translateX(-50%);border:5px solid transparent;border-bottom:7px solid var(--accent)}
+#tape{position:absolute;left:50%;top:1px;height:30px}
+#tape i{width:1px;height:5px;background:#ecf2ff86;position:absolute;bottom:0}
+#tape i.major{height:10px;background:#f4faffc4}
+#tape b{position:absolute;bottom:14px;transform:translateX(-50%);font:12px var(--mono);color:#d9e2ed;letter-spacing:.05em}
+#tape i.current,#tape i.current b{color:var(--accent)}
+#reticle,#target{position:absolute;filter:drop-shadow(0 1px 2px #0009)}
+#reticle{top:50%;left:50%;width:135px;height:auto;transform:translate(-50%,-50%);stroke-width:1.45;opacity:.96}
+#target{color:var(--accent);white-space:nowrap}
+#target svg{width:28px;height:28px;position:absolute;transform:translate(-50%,-50%);stroke-width:2}
+.leader{position:absolute;left:13px;top:-23px;width:39px;height:23px;border-top:1px solid;transform:skew(-46deg);border-left:1px solid;opacity:.75}
+.targetInfo{position:absolute;left:73px;top:-35px;line-height:23px}
+.targetInfo b{font-size:17px;letter-spacing:.12em}
+.targetInfo small{font:12px var(--mono);letter-spacing:.11em;margin-left:8px}
+#distance{color:white;font:15px var(--mono);margin-top:3px}
+#target.flip .leader{left:-52px;transform:scaleX(-1) skew(-46deg)}
+#target.flip .targetInfo{left:auto;right:73px;text-align:right}
+#target.away .leader{display:none}
+#target.away svg{display:none}
+#target.away:before{content:'';display:block;position:absolute;width:13px;height:13px;border:solid currentColor;border-width:2px 2px 0 0;transform:translate(-50%,-50%) rotate(var(--dir))}
+#target.away .targetInfo{top:-20px;left:22px}
+#target.away.flip .targetInfo{left:auto;right:22px}
+#notice{position:absolute;bottom:24%;left:50%;transform:translateX(-50%);text-align:center;font-weight:500;letter-spacing:.15em;color:var(--accent);text-shadow:0 2px 5px #000,0 0 18px black;max-width:92%;width:max-content;text-wrap:balance;line-height:1.6}
+.danger{--accent:#ff704e}
+footer{bottom:clamp(26px,5.6vh,72px);align-items:flex-end}
+#drive{width:clamp(198px,15vw,255px)}
+.caption,.spread,.spread span,#ship,#controls{display:flex;align-items:center}
+.caption,.spread{color:#d3dce5;font-size:13px;letter-spacing:.09em;gap:10px}
+.caption svg{width:21px;color:var(--accent);stroke-width:2.2}
+.speed{line-height:1;margin:9px 0 17px;font:500 43px/1 Arial;letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.speed small{font:15px var(--mono);letter-spacing:0;color:#d6dfea}
+.meter{height:9px;mask:repeating-linear-gradient(90deg,black 0 calc(3.333% - 2px),transparent 0 3.333%);background:#d6e4ff40}
+.meter i{display:block;height:100%;background:var(--accent);width:100%}
+.spread{justify-content:space-between;margin-top:11px}
+.spread strong{font:15px var(--mono);color:white;letter-spacing:0}
+.spread span{gap:8px}
+#drive .spread{gap:4px;letter-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+#ship{gap:21px}
+.hull{width:94px;height:100px;stroke-width:1;filter:drop-shadow(0 0 5px #bedcff40)}
+.health{width:clamp(158px,12vw,220px)}
+.health .spread:first-child{margin:0}
+#hp.worn{color:#ff9165}
+.health .meter{margin:12px 0 18px;height:7px;mask:repeating-linear-gradient(90deg,black 0 calc(5% - 2px),transparent 0 5%)}
+.health svg{width:17px;height:17px}
+#controls{gap:10px;position:absolute;left:50%;transform:translateX(-50%);bottom:1px;white-space:nowrap}
+#controls button{height:48px;padding:0 15px;background:#0c121cc2;backdrop-filter:blur(12px)}
+#controls button:hover,#controls .active{color:var(--accent);border-color:#ffd0759c;background:#261f16d9}
+#controls svg{color:var(--accent)}
+kbd{font:12px var(--mono);border-radius:4px;padding:3px 6px;min-width:22px;display:inline-block;text-align:center;border:1px solid #e1edff45;background:#e8f1ff0b;color:#d3dce5}
+#controls kbd{margin-left:6px}
+#gravityPanel{position:absolute;top:calc(clamp(22px,4.3vh,58px) + 65px);left:var(--edge);font-size:12px}
+.assistControls,.telemetry{display:flex;gap:8px;align-items:center}
+.assistControls button{height:34px;gap:7px;padding:0 10px;background:#08121eb0}
+.assistControls kbd{padding:1px 4px;min-width:18px;font-size:11px}
+#gravityPanel.manual #assistMode,.telemetry .warning{color:var(--accent)}
+.telemetry{margin-top:9px;color:#e0e9f6;font:13px var(--mono);white-space:nowrap}
+#landingSurvey{font-size:12px;text-shadow:0 1px 4px #000,0 0 12px #000}
+#landingSurvey #footing:not(.warning){color:#a4e4d4}
+#notice.terrainAlert{color:#ff9165}
+#climb,#footing{padding-left:10px;border-left:1px solid #ffffff55}
+:is(#touch,#vertical){display:none}
+button:disabled{opacity:.42;cursor:not-allowed}
+#overlay{background:#03071280;display:grid;place-items:safe center center;backdrop-filter:blur(10px);touch-action:auto;overflow:auto;padding:16px;z-index:2}
+.dialog #hud{opacity:.3}
+article{width:min(490px,100%);padding:30px;border:1px solid #b8d3ec36;border-radius:14px;background:linear-gradient(145deg,#111a26f7,#050911f7);box-shadow:0 25px 120px #0008}
+.dialogHead,.worldTitle,.actions,label,.readout,.bindings div{display:flex;align-items:center;justify-content:space-between;gap:16px}
+h1{font-size:21px;font-weight:550;letter-spacing:.12em;margin:0}
+.dialogHead button{height:34px;width:34px}
+.dialogHead{margin-bottom:25px}
+.stack,.bindings{display:grid;gap:10px}
+#content p{color:var(--dim);line-height:1.8;font-size:13px;margin:12px 0}
+#content button{min-height:44px}
+.stack button:first-child,.actions button:last-child{background:var(--accent);color:#161619;font-weight:600}
+.stack button:first-child:hover,.actions button:last-child:hover{filter:brightness(1.13)}
+.bindings{grid-template-columns:1fr 1fr;column-gap:28px;margin-bottom:24px}
+.bindings div{font-size:13px;color:#dce3ee}
+.bindings kbd{min-width:82px;line-height:21px}
+label{height:60px}
+a{color:var(--accent)}
+input,select{accent-color:var(--accent);width:45%;margin-left:auto}
+select{background:#151f2f;color:white;border:1px solid #ffffff40;padding:8px;border-radius:6px}
+output{font:14px var(--mono);width:28px;text-align:right}
+/* Time stays legible at the edge of the glass. Keep the observation clear. */
+#hud.observing #reticle,#hud.observing footer{visibility:hidden}
+#hud.observing nav [data-act=clock]{color:var(--accent);border-color:#ffcc75a3}
+#timeReadout{position:absolute;right:var(--edge);top:calc(clamp(22px,4.3vh,58px) + 59px);text-align:right;font:13px/1.8 var(--mono);font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000,0 0 9px #000}
+#timeReadout strong{color:var(--accent);margin-right:14px}
+#localTime{font-size:12px;color:#e6ecf2}
+.clock article{width:min(544px,100%)}
+.chronometer{font:14px/1.6 var(--mono);color:var(--accent);border-block:1px solid #cadbec30;padding:14px 0}
+.chronometer div{display:flex;justify-content:space-between;align-items:center}
+.chronometer b{font:600 16px system-ui;color:white}
+.chronometer small{color:#becad6}
+.clock h2{font-size:13px;letter-spacing:.055em;font-weight:500;margin:20px 0 11px;color:#e3eaf1}
+.rates,.watches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.rates button{font-size:13px}
+.rates button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#151b25;font-weight:600}
+.watches{grid-template-columns:1fr 1fr}
+.watches button{justify-content:flex-start;padding:10px 18px;text-align:left;gap:14px}
+.watches .orb{width:30px;height:30px;box-shadow:inset -6px -4px 10px #000a,inset 1px 1px 3px #fff3;flex-shrink:0}
+.watches .body6:after{inset:9px -9px;border-width:3px}
+.watches small{display:block;color:var(--dim);margin-top:4px}
+@media(max-width:925px){#compass{width:24vw}}
+@media(max-width:700px){#timeReadout{top:131px}}
+@media(max-width:540px){.watches button{padding:9px;gap:8px;font-size:12px}.rates{grid-template-columns:repeat(2,1fr)}}
+.map article{width:min(810px,100%)}
+.map .actions{align-items:stretch}
+.planets{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+@media(max-width:790px){.planets{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.planets button{padding:14px 0;flex-direction:column}
+.planets button.selected{border-color:var(--accent);background:#ffcf6610;color:var(--accent)}
+/* The same 3 by 4 atlas as the renderer. Show the centre square of each tile. */
+:root[data-mode=balanced]{--atlas:url(textures/preview.webp)}
+.orb{background:var(--color) var(--atlas,none) center/600% 400%;border-radius:50%;width:48px;height:48px;box-shadow:inset -11px -7px 15px #000c,inset 2px 1px 4px #fff4;position:relative}
+.body0{box-shadow:0 0 20px #ff9c3466,inset -6px -4px 16px #ff7311;background:radial-gradient(at 33% 38%,#fff1af,#ff963b)}
+.body1{background-position:50% 0}
+.body2{background-position:90% 0}
+.body3{background-position:10% 33.3333%}
+.body4{background-position:50% 33.3333%}
+.body5{background-position:90% 33.3333%}
+.body6{background-position:10% 66.6667%}
+.body6:after{content:"";position:absolute;inset:15px -15px;border:4px solid #ebd7acbb;border-top-color:transparent;border-radius:50%;transform:rotate(-20deg)}
+.body7{background-position:50% 66.6667%}
+.body8{background:linear-gradient(15deg,#355da8,#477cf5,#86b0ff,#5085f8,#507edf)}
+.body9{background-position:10% 100%}
+.body10{background:radial-gradient(ellipse 68px 40px at 96% -27%,transparent 91%,#955a43aa 93%,transparent 97%),repeating-radial-gradient(circle at -65% 19%,transparent 0 8px,#854934a8 9px,transparent 10px 16px),repeating-radial-gradient(ellipse at 136% 58%,transparent 0 11px,#a668538a 12px,transparent 13px 19px),radial-gradient(ellipse at 25% 56%,#eff3f1,#dfc3ae 35%,#c9d9db 49%,#e3dbcb)}
+.body11{background:radial-gradient(ellipse at 38% 56%,#361911 6%,#b63c0e 9%,transparent 21%),radial-gradient(circle at 67% 19%,#3e3616 4%,transparent 12%),radial-gradient(ellipse at 25% 19%,#ebe6ad,#e3af3a 40%,#955421)}
+.body12{background:linear-gradient(-18deg,#c57536 12%,#ebb364 42%,#c77d32 45%,#e8a654 56%,#fec685 77%,#948773);box-shadow:inset -10px -6px 14px #451a08cb,inset 1px 1px 3px #e5f8ff}
+.body13{background:repeating-linear-gradient(142deg,transparent 0 8px,#517e9c87 9px,transparent 10px 13px),radial-gradient(ellipse at 41% 63%,#86a6b7,#ecf7ff 53%,#c4d3e4)}
+:root[data-mode=lite] .orb:is(.body1,.body4,.body9){background:radial-gradient(circle at 60% 20%,#0004 7%,transparent 10%),radial-gradient(circle at 25% 50%,#0004 12%,transparent 15%),var(--color)}
+:root[data-mode=lite] .orb:is(.body2,.body5,.body6,.body7){background:repeating-linear-gradient(11deg,#fff2 0,#0003 4px,#fff2 7px,transparent 12px),var(--color)}
+:root[data-mode=lite] .body3{background:radial-gradient(ellipse at 32% 29%,#8c9a68 16%,transparent 18%),radial-gradient(ellipse at 68% 65%,#818f68 20%,transparent 23%),linear-gradient(25deg,#3974b8,#88c0ed)}
+#details{padding-top:24px}
+.worldTitle{justify-content:flex-start;gap:10px}
+.worldTitle b{font-size:20px}
+.worldTitle small{letter-spacing:.13em;color:var(--dim)}
+.worldTitle span{margin-left:auto;color:#8ee5bf;font-size:13px}
+.worldTitle .warn{color:#ff956b}
+.readout{border-top:1px solid #ffffff24;margin-top:18px;padding:18px 0}
+.readout b{font:16px var(--mono)}
+.actions button{flex:1}
+#overlay.dead{background:#020407}
+.dead article{text-align:center;background:none;border:none}
+.dead .dialogHead{justify-content:center}
+.dead h1{font-size:32px;letter-spacing:.4em}
+.dead .actions{max-width:320px;margin:35px auto 0}
+.dead .actions button:only-child{max-width:230px;margin:auto}
+@media(max-width:1240px){
+ #ship{gap:12px}.hull{width:76px}
+ #controls button{padding:0 12px;gap:7px;font-size:13px}
+ .brand{font-size:18px}
+}
+@media(max-width:1080px){
+ #gravityPanel{top:calc(clamp(22px,4.3vh,58px) + 82px)}
+ .hull{display:none}
+ .mode{border:none;position:absolute;left:0;top:45px;padding:0;margin:0}
+ #controls kbd{display:none}
+}
+@media(max-width:860px),(max-height:560px){
+ #gravityPanel{top:86px;font-size:11px}
+ .telemetry{font-size:11px}
+ :root{--edge:20px}
+ .brand{font-size:16px;gap:8px}.brand img{width:28px}
+ .mode{font-size:11px;top:38px}
+ header{top:18px}
+ nav{gap:6px}
+ nav button{width:34px;height:34px}
+ #drive,.health{width:140px}
+ .speed{font-size:30px;margin:6px 0 10px}
+ .speed small,.spread strong,.caption,.spread{font-size:11px}
+ .health .meter{margin:8px 0 12px}
+ .meter{height:6px}
+ .spread{margin-top:6px;letter-spacing:0}
+ #controls{gap:6px}
+ #controls button{padding:0 8px;height:39px;font-size:12px;gap:5px}
+ #controls svg{width:16px}
+ #notice{bottom:30%;font-size:12px}
+}
+@media(max-width:700px){
+ #gravityPanel{top:142px}
+ #controls{bottom:0}
+ #controls button{padding:0 12px}
+ footer{bottom:max(18px,env(safe-area-inset-bottom));padding-bottom:61px}
+ #compass{top:65px;width:66vw}
+ #reticle{width:100px}
+ #target .targetInfo small,.leader{display:none}
+ #target .targetInfo{left:21px;top:-16px}
+ #target.flip .targetInfo{right:21px}
+ .targetInfo b{font-size:14px}
+ #distance{font-size:12px;margin:0}
+ .bindings{grid-template-columns:1fr}
+ article{padding:18px}
+ .orb{width:34px;height:34px}.body6:after{inset:11px -9px;border-width:3px}
+ .planets{gap:5px}
+ .planets button{font-size:12px}
+}
+@media(max-width:380px){
+ #controls button{padding:0 6px}
+ .health{width:125px}
+}
+@media(pointer:coarse){
+ .assistControls kbd{display:none}
+ :is(#touch,#vertical){display:grid;position:absolute;left:14px;top:50%;transform:translateY(-50%);gap:6px}
+ :is(#touch,#vertical) button{width:44px;height:44px;font-size:20px;touch-action:none}
+ :is(#touch,#vertical) button:last-child{font-size:12px}
+ #controls kbd{display:none}
+}
+@media(max-height:460px){
+ #gravityPanel{top:65px;right:var(--edge);left:auto;display:flex;align-items:flex-end;flex-direction:column}
+ .assistControls button{height:29px;padding:0 8px}
+ .telemetry{margin-top:6px}
+ #compass{width:30vw;top:0}
+ footer{bottom:14px;padding-bottom:0}
+ #controls button{font-size:11px;padding:0 6px}
+ #notice{bottom:22%}
+}
+@media(max-width:640px) and (max-height:460px){
+ :root{--edge:12px}
+ #drive,.health{width:112px}
+ #throttle{display:none}
+ .health svg,.caption svg,#controls svg{display:none}
+ .speed{font-size:23px}
+ #controls button{padding:0 8px}
+ #notice{bottom:25%;letter-spacing:.04em}
+ :is(#touch,#vertical){left:8px}
+ :is(#touch,#vertical) button{width:36px;height:36px}
+}
+@media(max-width:500px) and (max-height:460px){
+ #controls{bottom:0}
+ footer{padding-bottom:50px}
+ #compass{display:none}
+}
+@media(pointer:coarse) and (max-height:400px){
+ #gravityPanel{top:58px;flex-direction:row;align-items:center;gap:8px}
+ .telemetry{margin:0}
+}
+#hud header,#hud footer,#hud #notice,#hud #reticle{transition:opacity 1s}
+#hud.transit header,#hud.transit footer{opacity:.55}
+#hud.transit #notice{opacity:.74}
+#hud.transit #reticle{opacity:.26!important}
+#hud.transit header:hover,#hud.transit footer:hover{opacity:1;transition-duration:.15s}
+#hud.blackout{opacity:0;transition-duration:.35s}
+@media(pointer:coarse){
+ #vertical{left:auto;right:14px}
+}
+@media(pointer:coarse){
+ #touch{grid-template-areas:". w ." "a stop d" ". s .";gap:3px;left:8px}
+ #touch button{width:clamp(36px,9.8vw,44px);height:clamp(36px,9.8vw,44px)}
+ #touch [data-hold=KeyW]{grid-area:w}
+ #touch [data-hold=KeyS]{grid-area:s}
+ #touch [data-hold=KeyA]{grid-area:a}
+ #touch [data-hold=KeyD]{grid-area:d}
+ #touch [data-hold=Space]{grid-area:stop;padding:0;white-space:nowrap}
+ #vertical button{font-size:12px}
+}
+#mouseNotice{position:absolute;z-index:1;top:20%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;pointer-events:none;background:#07101ce6;border:1px solid #bccfe237;border-radius:7px;padding:10px 16px;text-align:center;color:var(--accent);font-size:13px}
+@media(max-width:700px) and (min-height:461px){#mouseNotice{top:max(207px,28%);font-size:12px}}
+@media(max-height:460px){#mouseNotice{top:31%;padding:6px 10px;font-size:11px}}
+
+/* Flight start screen */
+body:not(.ready) #hud{visibility:hidden}
+#cover{position:absolute;inset:0;overflow:auto;display:flex;align-items:safe center;padding:44px 8.4vw;background:linear-gradient(90deg,#03060bd6 0%,#03060b88 30%,transparent 64%);isolation:isolate}
+.launch{width:clamp(410px,34vw,530px);max-width:100%;margin:auto 0}
+.wordmark{display:flex;align-items:center;gap:.25em;font:600 clamp(52px,5vw,80px)/1 Arial,sans-serif;letter-spacing:.065em;margin-left:-.04em}
+.wordmark img{width:1em;filter:drop-shadow(0 0 17px #ffc65724)}
+.launchButtons{display:flex;gap:12px;margin-top:clamp(32px,6vh,68px)}
+.launchButtons button{height:56px;border-radius:9px}
+#startFlight{background:var(--accent);color:#131820;font-size:16px;font-weight:600;gap:14px;padding:0 20px;min-width:244px;border:0}
+#startFlight:is(:hover,:focus-visible){background:#ffdfa1}
+#startFlight kbd{margin-left:auto;font:12px var(--mono);color:#60471c;border:1px solid #60471c66;background:#fff2}
+#coverSettings{width:56px;background:#101929c9;border-color:#bac9e14a}
+#coverSettings:is(:hover,:focus-visible,[aria-expanded=true]){background:#212d3d;color:var(--accent);border-color:#ffd075aa}
+#coverOptions{position:absolute;margin-top:12px;padding:4px 18px 16px;width:min(360px,90vw);background:#0c1320f5;border:1px solid #b8d3ec36;border-radius:10px}
+#coverHint,#content #textureHint{font-size:12px;line-height:1.65;color:var(--dim);margin:0}
+#retryLite{font-size:13px;padding:10px 16px}
+@media(max-width:1020px){#cover{padding-inline:5vw}.launch{width:380px}}
+@media(max-width:719px) and (min-height:541px),(orientation:portrait) and (min-height:800px){
+  #cover{align-items:flex-end;padding:32vh 5vw 15vh;background:linear-gradient(0deg,#02050bf5 36%,#02060b80 63%,transparent 82%)}
+  .launch{width:min(100%,450px);margin:auto auto 0}
+  .wordmark{font-size:clamp(32px,9vw,46px)}
+}
+@media(max-width:719px),(max-height:540px){
+  #coverOptions{position:static}
+  #startFlight{min-width:0;flex:1}
+  #startFlight kbd{display:none}
+  #cover{padding-inline:5vw}
+}
+
+/* The secondary instruments lose their bus before the last telemetry packet. */
+#hud.disabled #controls,#hud.disabled #reticle,#hud.disabled nav{opacity:0;pointer-events:none}
+#hud.disabled #controls button,#hud.disabled nav button,#hud.blackout button{pointer-events:none}
+#hud.disabled footer{opacity:.71}
+#hud.dropout #compass,#hud.dropout #drive{visibility:hidden}
+#hud.dropout footer{opacity:.31}
+#hud.static .mode,#hud.static #notice{transform:skew(-7deg);text-shadow:4px 0 #68cfee,-3px 0 #ff5939}
+#hud.static #notice{transform:translateX(-50%) skew(-12deg)}
+body[data-loss]{background:#000}
+body[data-loss] #hud,body[data-loss] #space{visibility:hidden}
+body[data-loss=white]{animation:afterimage 1.18s both}
+@keyframes afterimage{0%,22%{background:#fff}44%{background:#ffe4bc}100%{background:#000}}
+#overlay.dead{background:#000;backdrop-filter:none}
+.dead article{width:min(472px,100%);box-shadow:none;animation:carrierIn 1.1s both}
+.dead .dialogHead{margin:0 0 7px}
+.dead h1{font-size:26px;letter-spacing:.5em;text-indent:.5em;color:#dde3ea}
+.carrier{text-transform:uppercase;font:11px var(--mono);letter-spacing:.43em;text-indent:.43em;color:#a06c59}
+.recorder{margin:42px 0 0;border-block:1px solid #879db133;padding:14px 0;font:13px var(--mono)}
+.recorder div{display:flex;justify-content:space-between;line-height:2.6;gap:12px}
+.recorder dt{white-space:nowrap;color:#798793;letter-spacing:.14em}
+.recorder dd{overflow-wrap:anywhere;line-height:1.55;padding-block:.525em;margin:0;text-align:right;color:#c4ced7}
+.recorder div:last-child dd{color:#e59070}
+.dead .actions{animation:carrierIn .65s .85s both;max-width:none}
+.dead .actions button{flex:1}
+@keyframes carrierIn{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.dead article,.dead .actions{animation:none}}
+
+#content details{border-top:1px solid #ffffff22;padding-top:14px;margin-top:18px;font-size:13px}
+#content summary{cursor:pointer;color:var(--accent);padding:4px 0;letter-spacing:.04em}
+#content summary:hover{color:#fff}
+.help article{width:min(760px,100%)}
+.help #content p{line-height:1.65;margin:10px 0}
+.help #content p:last-child{margin-bottom:0}
+.settings article{width:min(520px,100%)}
+.settings label{height:54px}
+
+/* SolBound language selector and locale-specific typography */
+html:lang(en) :is(#english,.worldTitle small){display:none}
+.language{position:absolute;right:var(--edge);top:clamp(20px,4vh,46px);display:flex;align-items:center;gap:4px;padding:4px 6px 4px 15px;background:#060b12ad;border:1px solid #bbcdea38;border-radius:24px;backdrop-filter:blur(12px)}
+.language svg{width:16px;height:16px;margin-right:4px;color:#c7d2e0}
+.language button{font-size:12px;color:#c5cfdb;letter-spacing:.03em;border:0;background:none;padding:0 12px;height:29px;border-radius:20px}
+.language button[aria-pressed=true]{color:var(--accent);background:#ffd0751c}
+.language button:hover{background:#c5cfdb20;color:white}
+html:lang(en) :is(.mode,.caption,.spread,.targetInfo b,#progress,#notice,.recorder dt,#desktopOnly p){letter-spacing:.04em}
+html:lang(en) :is(#controls button,#content button){letter-spacing:.01em}
+html:lang(en) .dead h1{text-transform:uppercase;letter-spacing:.24em;text-indent:.24em}
+html:lang(en) .dead article{width:min(520px,100%)}
+html:lang(en) .actions button{line-height:1.35;padding:6px 10px}
+html:lang(en) .bindings div{text-align:right;gap:8px}
+html:lang(en) .bindings kbd{flex-shrink:0;min-width:90px}
+html:lang(en) #drive .spread{letter-spacing:0}
+@media(min-width:1081px) and (max-width:1320px){
+  html:lang(en) #controls button{padding:0 9px;gap:6px;font-size:13px}
+  html:lang(en) #controls kbd{margin-left:2px}
+}
+@media(max-width:860px){
+  html:lang(en) #drive{width:158px}
+  html:lang(en) .health{width:149px}
+}
+@media(max-width:719px),(max-height:540px){
+  .wordmark{font-size:clamp(32px,9vw,46px)}
+  .language{top:15px;right:15px}
+}
+@media(max-width:540px){
+  .planets{grid-template-columns:repeat(3,1fr)}
+  .actions{flex-wrap:wrap;gap:8px}
+  .actions button{min-width:112px}
+}
+@media(max-height:540px){
+  .wordmark{font-size:32px}
+  .language{top:10px}
+}
+
+/* Earth receiver. Leave the centre of the canopy clear during observations. */
+#earthLink{
+  position:absolute;right:var(--edge);top:calc(clamp(22px,4.3vh,58px) + 57px);
+  display:grid;justify-items:end;gap:6px;padding:6px 8px;margin-right:-8px;
+  color:#e3edf6;font-size:12px;line-height:1.25;letter-spacing:.04em;
+  background:linear-gradient(90deg,transparent,#07101d5c);border-color:transparent;
+  text-shadow:0 1px 4px #000,0 0 10px #000;transition:opacity .36s,background .15s
+}
+#earthLink:is(:hover,:focus-visible){background:#08121eb0;border-color:#bcd3ec40}
+#hud.transit #earthLink:not(:hover){opacity:.68}
+#hud.observing #earthLink{left:var(--edge);right:auto;justify-items:start;margin-left:-8px;margin-right:0;background:#070d174d}
+#earthLink:disabled{pointer-events:none}
+#hud.dropout #earthLink{opacity:0}
+#hud.dropout #ship{opacity:.45}
+.carrierState,.signalBars{display:flex;align-items:center;gap:8px}
+.carrierState kbd{font-size:11px;min-width:17px;padding:1px 3px}
+.signalBars{height:14px;gap:2px;align-items:end;filter:drop-shadow(0 1px 3px #0009)}
+.signalBars i{width:3px;background:#c2ced457;height:4px}
+.signalBars i:nth-child(2){height:6px}
+.signalBars i:nth-child(3){height:8px}
+.signalBars i:nth-child(4){height:11px}
+.signalBars i:nth-child(5){height:14px}
+.signalBars i.lit{background:var(--accent)}
+#earthLink.receiving .signalBars i.lit{background:#a4e4d4}
+#earthLink.receiving #contact,.logList .touchdown{color:#a4e4d4}
+#earthLink.blocked #contact,.logList .impact,.logList .loss{color:#ffa782}
+#linkData{font:12px var(--mono);letter-spacing:0}
+.journal article{width:min(558px,100%)}
+.station,.logHead,.logList li{display:flex;align-items:center;gap:15px}
+.station .orb{width:45px;height:45px;flex-shrink:0}
+.station b,.logHead b,.logList b{font-weight:550;letter-spacing:.05em}
+.station small,.logList small{display:block;margin-top:6px;color:var(--dim);line-height:1.45}
+.station button{margin-left:auto;padding:0 13px;color:var(--accent);flex-shrink:0}
+.linkStats{display:grid;grid-template-columns:1.3fr 1fr .9fr;gap:8px;margin:20px 0 0;border-block:1px solid #bfd2ed26;padding:14px 0}
+.linkStats dt,.logHead small,.logList time{color:var(--dim);font-size:12px}
+.linkStats dd{margin:7px 0 0;font:15px var(--mono);color:#ffe0a5}
+.logHead{justify-content:space-between;margin-top:25px;border-bottom:1px solid #bfd2ed26;padding-bottom:12px}
+.logList{margin:0;padding:0;list-style:none;max-height:clamp(145px,32vh,330px);overflow:auto;scrollbar-color:#aec8ee54 transparent}
+.logList li{padding:14px 6px;border-bottom:1px solid #bfd2ed1a;font-size:13px}
+.logList .orb{width:29px;height:29px;flex-shrink:0;box-shadow:inset -6px -4px 10px #000a,inset 1px 1px 3px #fff3}
+.logList .body6:after{inset:9px -8px;border-width:3px}
+.logList span{margin-left:12px;font-size:12px}
+.logList small,.logList time{font:12px/1.5 var(--mono)}
+.logList time{margin-left:auto;text-align:right}
+#content p.logEmpty{font-size:13px;text-align:center;padding:24px 0 12px}
+@media(max-width:1080px){#hud.observing #earthLink{top:calc(clamp(22px,4.3vh,58px) + 75px)}}
+@media(max-width:860px),(max-height:560px){
+ #earthLink{top:60px;font-size:11px}
+ #linkData{font-size:11px}
+ #hud.observing #earthLink{top:82px}
+}
+@media(max-height:460px){
+ #hud:not(.observing) #earthLink{top:100px}
+ #hud:not(.observing) #linkData{display:none}
+}
+@media(max-width:700px) and (min-height:461px){#earthLink,#hud.observing #earthLink{top:134px}}
+@media(max-width:550px){
+ .logList li,.station{gap:9px}
+ .logList time{width:79px;font-size:11px}
+ .linkStats{font-size:11px;grid-template-columns:1fr 1fr}
+ .station .orb,.station kbd{display:none}
+ .station button{padding:0 8px}
+ #hud.observing #linkData{display:none}
+ #earthLink{max-width:45vw}
+}
+
+/* Expedition messages leave the reticle and the terrain alerts clear. */
+#dispatch{position:absolute;top:calc(clamp(22px,4.3vh,58px) + 65px);left:50%;transform:translateX(-50%);text-align:center;max-width:min(45vw,550px);width:max-content;font-size:14px;line-height:1.6;letter-spacing:.05em;color:#fff;text-shadow:0 1px 5px #000,0 0 10px #000,0 0 18px #000}
+#dispatch small{display:flex;align-items:center;justify-content:center;gap:12px;letter-spacing:.18em;color:var(--accent);font-size:11px;font-weight:600;text-transform:uppercase}
+#dispatch small:before,#dispatch small:after{content:"";width:26px;height:1px;background:currentColor;opacity:.68}
+#dispatch:not([hidden]){animation:carrierIn .45s backwards}
+#dispatch:before{content:"";position:absolute;z-index:-1;inset:-12px -25px;background:radial-gradient(ellipse,#04081096,transparent 72%)}
+.map .dialogHead,.report .dialogHead{margin-bottom:15px}
+.course,.objective,.tripLink{display:flex;align-items:center;gap:14px}
+.course{margin:0 0 15px;padding:10px 14px;border:1px solid #ffc66b33;background:#ffa7360a;border-radius:7px;font-size:13px;line-height:1.55}
+.course b,.objective b,.tripLink b{color:var(--accent);font-weight:550;flex:none}
+.course span{color:#e2e6eb}
+#content .course button,#content .tripLink button{min-height:30px;flex:none;margin-left:auto;font-size:13px;color:var(--accent);padding:4px 10px}
+.planets button{position:relative}
+.planets .landMark,.planets .surveyMark{position:absolute;top:5px;color:#9ae4cb;font-size:13px}
+.landMark{left:8px}
+.planets .surveyMark{right:8px;color:var(--accent)}
+.map #details{padding-top:19px}
+.map #details p{margin:7px 0;line-height:1.6}
+.objective{font-size:13px;line-height:1.55;color:#d6dfe8}
+.objective.complete b{color:#9ae4cb}
+.map .readout{margin-top:13px;padding:14px 0}
+.tripLink{border-top:1px solid #bfd2ed26;padding-top:14px}
+.report article{width:min(700px,100%);background:linear-gradient(155deg,#142135f7,#060b13fa 70%)}
+.report h1{font-weight:500;font-size:26px;letter-spacing:.18em}
+.report article{animation:carrierIn .6s both}
+.transmission{color:#d6e2ee;font-size:14px;line-height:1.7}
+.flightStats{display:grid;grid-template-columns:1fr 1.6fr 1fr 1fr;margin:18px 0;gap:12px}
+.flightStats dt{font-size:12px;color:var(--dim)}
+.flightStats dd{margin:7px 0 0;font:16px var(--mono);color:#ffe0a5}
+.journal .flightStats dd{font-size:14px}
+.samples{display:flex;flex-wrap:wrap;align-items:center;gap:9px 18px;color:#c8d5e0;border-top:1px solid #bfd2ed26;padding-top:15px;font-size:13px}
+.samples span{display:flex;align-items:center;gap:7px}
+.samples .orb{width:20px;height:20px;box-shadow:inset -5px -2px 6px #0009}
+.report .actions{margin-top:24px}
+.trace{position:relative;margin:18px 0;background:linear-gradient(#8eafcf0c 1px,transparent 1px),linear-gradient(90deg,#8eafcf0c 1px,transparent 1px),#03081299;background-size:32px 32px;border:1px solid #bfd2ed26;border-radius:7px;overflow:hidden}
+.trace svg{display:block;width:100%;height:auto}
+.trace text{font-size:12px;fill:#dfebf8;stroke:#030913;stroke-width:4;paint-order:stroke;letter-spacing:.06em}
+.trace .courseLine{stroke-dasharray:1;animation:drawCourse 4s ease-in-out both}
+@keyframes drawCourse{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+#content .trace button{position:absolute;right:4px;bottom:3px;min-height:25px;color:#b6c8da;font-size:12px;border:none;padding:4px 8px}
+@media(prefers-reduced-motion:reduce){#dispatch:not([hidden]),.report article,.trace .courseLine{animation:none}}
+@media(max-height:740px){
+ .map article{padding:18px 24px}
+ .map .planets button{padding:9px 0}
+ .map .orb{width:36px;height:36px}
+ .map .body6:after{inset:11px -9px;border-width:3px}
+ .map .dialogHead,.course{margin-bottom:10px}
+}
+@media(max-width:720px){
+ #dispatch{top:28%;max-width:85vw;font-size:12px}
+ .course,.objective{flex-wrap:wrap;gap:5px 10px}
+ .flightStats{grid-template-columns:1fr 1.5fr}
+}

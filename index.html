@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SolBound</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="mark.svg">
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="audio" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9zM16 10l5 5m0-5-5 5"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="m10 2-.6 2.4-2.2 1.3-2.4-.6-2 3.6L4.5 11v2l-1.7 2.3 2 3.6 2.4-.6 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.6 2-3.6-1.7-2.3v-2l1.7-2.3-2-3.6-2.4.6-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 5h4v14H6zm8 0h4v14h-4z"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.4"/><path d="M4.6 12Q-3 21 13 14T18 7"/><circle cx="20" cy="6.5" r="1.5" fill="currentColor"/></symbol>
+  <symbol id="pilot" viewBox="0 0 24 24"><path d="M12 2 3 21l9-4 9 4Z"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5v6c0 4 4 8 8.5 10.5 4.5-2.5 8.5-6.5 8.5-10.5v-6Z"/></symbol>
+  <symbol id="thermometer" viewBox="0 0 24 24"><path d="M9 13.5V5a3 3 0 0 1 6 0v8.5a5 5 0 1 1-6 0Zm3-5v8m7-11h2m-2 4h1"/><circle cx="12" cy="17" r="1" fill="currentColor"/></symbol>
+</svg>
+<main id="desktopOnly" hidden>
+  <div class="brand"><img src="mark.svg" alt="">SolBound</div>
+  <h1 data-i18n="desktopTitle"></h1>
+  <p data-i18n="desktopHelp"></p>
+</main>
+<canvas id="space" data-label="canvas"></canvas>
+<div id="mouseNotice" role="status" hidden></div>
+<main id="cover" aria-labelledby="gameTitle" hidden>
+  <div class="language" role="group" data-label="language">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></svg>
+    <button data-language="en" lang="en">English</button>
+    <button data-language="zh-CN" lang="zh-CN">简体中文</button>
+  </div>
+  <div class="launch">
+    <h1 id="gameTitle" class="wordmark" lang="en"><img src="mark.svg" alt="">SolBound</h1>
+    <div class="launchButtons">
+      <button id="startFlight"><svg aria-hidden="true"><use href="#pilot"/></svg><span data-i18n="startKey"></span><kbd>Enter</kbd></button>
+      <button id="coverSettings" data-label="textureQuality" title="" aria-controls="coverOptions" aria-expanded="false"><svg aria-hidden="true"><use href="#gear"/></svg></button>
+    </div>
+    <div id="coverOptions" hidden>
+      <label><span data-i18n="textureQuality"></span><select id="coverMode">
+        <option value="balanced" data-i18n="balanced"></option>
+        <option value="lite" data-i18n="lite"></option>
+      </select></label>
+      <p id="coverHint"></p>
+    </div>
+  </div>
+</main>
+<div id="loader" hidden><img src="mark.svg" alt="">SolBound<small id="progress" role="status" data-i18n="loading"></small>
+  <button id="retryLite" hidden data-i18n="retryLite"></button>
+</div>
+<div id="hud">
+  <header>
+    <div class="brand"><img src="mark.svg" alt="">SolBound</div>
+    <div class="mode"><i></i><span id="state" data-i18n="free"></span></div>
+    <div id="compass"><div id="tape"></div></div>
+    <nav>
+      <button data-act="clock" data-label="clockKey" title=""><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg></button>
+      <button data-act="lamp" data-label="lamp" aria-pressed="true" title=""><svg viewBox="0 0 24 24"><path d="M12 5a3 7 0 0 0 0 14c5 0 9-2 9-7s-4-7-9-7ZM6 7 2 9m4 3-4 2m4 3-4 2"/></svg></button>
+      <button data-act="sound" data-label="mute" title=""><svg><use href="#audio"/></svg></button>
+      <button data-act="settings" data-label="settings" title=""><svg><use href="#gear"/></svg></button>
+      <button data-act="pause" data-label="pause" title=""><svg><use href="#pause"/></svg></button>
+    </nav>
+  </header>
+  <button id="earthLink" data-act="journal" data-label="journalKey" title="">
+    <span class="carrierState"><span class="signalBars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="contact"></span><kbd>J</kbd></span>
+    <span id="linkData"></span>
+  </button>
+  <div id="timeReadout" hidden>
+    <div><strong id="rate"></strong><span id="epoch"></span></div>
+    <div id="localTime"></div>
+  </div>
+  <section id="gravityPanel" data-label="gravityPanel" hidden>
+    <div class="assistControls">
+      <button data-act="assist"><kbd>R</kbd><span id="assistMode"></span></button>
+      <button data-act="retry" hidden><kbd>T</kbd><span data-i18n="retry"></span></button>
+    </div>
+    <div class="telemetry"><span id="gravity"></span><span id="climb"></span></div>
+    <div class="telemetry" id="landingSurvey" hidden><span id="slope"></span><span id="footing"></span></div>
+  </section>
+  <svg id="reticle" viewBox="-80 -40 160 80">
+    <path d="M-17-7a18 18 0 0 1 34 0M-17 7a18 18 0 0 0 34 0M-46 0h32m28 0h32M0-24v12M0 12v12"/>
+    <path opacity=".6" d="M-62 0h10M52 0h10"/>
+    <circle r="2" fill="currentColor" stroke="none"/>
+  </svg>
+  <div id="target">
+    <svg viewBox="-16 -16 32 32"><path d="m-6-8 6-6 6 6m2 2 6 6-6 6m-2 2-6 6-6-6m-2-2-6-6 6-6"/><circle r="2.3" fill="currentColor" stroke="none"/></svg>
+    <div class="leader"></div><div class="targetInfo"><b id="name"></b><small id="english"></small><div id="distance"></div></div>
+  </div>
+  <div id="dispatch" role="status" hidden><small id="sender"></small><span id="signalText"></span></div>
+  <div id="notice"></div>
+  <footer>
+    <section id="drive">
+      <div class="caption"><svg viewBox="0 0 22 16"><path d="m1 2 5 6-5 6m7-12 5 6-5 6m7-12 5 6-5 6"/></svg><span id="driveMode" data-i18n="speed"></span></div>
+      <div class="speed"><span id="speed">0.00</span> <small id="speedUnit">km/s</small></div>
+      <div class="meter"><i id="power"></i></div>
+      <div class="spread"><span id="driveLabel" data-i18n="thrust"></span><strong id="throttle">0%</strong></div>
+    </section>
+    <div id="controls">
+      <button data-act="map"><svg><use href="#map"/></svg><span data-i18n="map"></span><kbd>M</kbd></button>
+      <button data-act="guide"><svg><use href="#pilot"/></svg><span id="guide"></span><kbd>G</kbd></button>
+      <button data-act="help"><svg><use href="#help"/></svg><span data-i18n="help"></span><kbd>H</kbd></button>
+    </div>
+    <section id="ship">
+      <svg class="hull" viewBox="0 0 100 110">
+        <defs><g id="wing" stroke-linejoin="round">
+          <path d="M50 4 44 19 41 43 36 50 34 35 32 35 29 56 5 79 4 89 26 84 31 87 32 96 41 96 42 86 45 87 45 101 50 99"/>
+          <path d="M45 19 49 23 47 39 42 44 43 63 37 75 38 87 41 91M41 44 41 67 36 73 33 70 33 47M30 55 26 84M42 70 46 72 46 82 42 84M5 80 27 67M13 86 28 75 28 81 21 85M32 90h6M33 94h7M37 83l-6-3 1-12M46 88l4-3M46 94h4"/>
+          <path d="m48 28-4 5 1-12 3 3zM10 81l13-9 1 2zM35 79l-2-6 3 1z" fill="currentColor"/>
+          <path d="M33 99h8m5 4h4" stroke="var(--accent)" stroke-width="2"/>
+        </g></defs>
+        <use href="#wing"/><use href="#wing" transform="translate(100 0) scale(-1 1)"/>
+        <path d="M50 40v26m-4-5h8M49 45h2"/>
+      </svg>
+      <div class="health">
+        <div class="spread"><span><svg><use href="#shield"/></svg><span data-i18n="integrity"></span></span><strong id="hp">100%</strong></div>
+        <div class="meter"><i id="integrity"></i></div>
+        <div class="spread"><span><svg><use href="#thermometer"/></svg><span data-i18n="temperature"></span></span><strong id="temp">22°C</strong></div>
+      </div>
+    </section>
+  </footer>
+  <div id="touch">
+    <button data-hold="KeyW" data-label="forward">↑</button>
+    <button data-hold="KeyA" data-label="left">←</button>
+    <button data-hold="KeyD" data-label="right">→</button>
+    <button data-hold="KeyS" data-label="reverse">↓</button>
+    <button data-hold="Space" data-i18n="brake"></button>
+  </div>
+  <div id="vertical" hidden><button data-hold="ShiftLeft" data-i18n="up"></button><button data-hold="KeyF" data-i18n="down"></button><button data-act="land" data-i18n="land"></button></div>
+</div>
+<div id="overlay" hidden>
+  <article role="dialog" aria-modal="true" aria-labelledby="title">
+    <div class="dialogHead"><h1 id="title"></h1><button data-act="back" data-label="close"><svg><use href="#close"/></svg></button></div>
+    <div id="content"></div>
+  </article>
+</div>
+<script type="module" src="src/launch.js"></script>
+</body>
+</html>

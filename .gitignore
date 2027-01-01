@@ -1,0 +1,12 @@
+/dist/
+/node_modules/
+/docs/
+/*.zip
+/.pnpm-store/
+.DS_Store
+
+# Local source images and high-resolution exports
+/tools/texture-sources/
+/textures/*.avif
+/textures/*-dem.jpg
+/textures/mercury-dem.webp

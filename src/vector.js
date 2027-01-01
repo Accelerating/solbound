@@ -1,0 +1,12 @@
+export const add=(a,b)=>a.map((v,i)=>v+b[i])
+export const sub=(a,b)=>a.map((v,i)=>v-b[i])
+export const scale=(a,k)=>a.map(v=>v*k)
+export const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
+export const len=a=>Math.hypot(...a)
+export const norm=a=>scale(a,1/(len(a)||1))
+export const cross=([x,y,z],[i,j,k])=>[y*k-z*j,z*i-x*k,x*j-y*i]
+export const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x))
+export const mix=(a,b,t)=>add(scale(a,1-t),scale(b,t))
+export const smooth=t=>clamp(t)**2*(3-2*clamp(t))
+export const turn=(a,b,t)=>add(scale(a,Math.cos(t)),scale(b,Math.sin(t)))
+export const perpendicular=v=>norm(cross(v,Math.abs(v[1])>.92?[1,0,0]:[0,1,0]))
