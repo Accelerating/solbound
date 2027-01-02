@@ -28,6 +28,32 @@ pnpm dev --local
 | 空格 | 长按制动 |
 | G / L | 切换自动驾驶、尝试垂直着陆 |
 
+## 致命进近试飞
+
+太阳可从星图选择「掠过光球」，或直接打开[完整航线](http://127.0.0.1:5173/?approach=sun&mode=balanced)、[日珥前掠飞](http://127.0.0.1:5173/?approach=sun&start=skim&mode=balanced)、[高速直冲](http://127.0.0.1:5173/?trial=sun&start=direct&mode=lite)。掠飞时试着回头看日珥，转头不会改变航线。手动接管后，进入光球时的速度和方向会影响熔毁时间。
+
+木星可从[完整航线](http://127.0.0.1:5173/?approach=jupiter&mode=balanced)或[大红斑云顶前](http://127.0.0.1:5173/?approach=jupiter&start=abyss&mode=balanced)开始。先看近处的云沿滑出视野，再看对岸云墙。失控后可以转头追踪闪电，最后一轮余光消失后还能听见舱框受压。完整航线共 49.60 秒，云顶前的入口还剩 26.60 秒。[固定机位与验证结果](LIGHTING.md#木星大红斑)
+
+土星可从[完整穿环](http://127.0.0.1:5173/?approach=saturn&mode=balanced)、[穿环前](http://127.0.0.1:5173/?approach=saturn&start=rings&mode=balanced)或[金色云海前](http://127.0.0.1:5173/?approach=saturn&start=loss&mode=balanced)开始。第一次保持前视，左舷发动机脱落后，主船从右侧翻滚到光环前。跟着船体向左看，云中最后消失的是红色航行灯。完整航线约 60.22 秒，云海前入口还剩约 18.22 秒。[分离回放与验证](LIGHTING.md#土星云顶分离)
+
+天王星可从[完整航线](http://127.0.0.1:5173/?approach=uranus&mode=balanced)、[竖直暗环前](http://127.0.0.1:5173/?approach=uranus&start=rings&mode=balanced)、[极冠上空](http://127.0.0.1:5173/?approach=uranus&start=entry&mode=balanced)或[最后一道云带前](http://127.0.0.1:5173/?approach=uranus&start=loss&mode=balanced)开始。先保持前视，看右上方的太阳和云带之间闪动的冰晶。温控失效后试着转头，霜枝会沿窗框生长。仪表熄灭后还有约三秒，顶部支撑才开始塌落。完整航线约 55.10 秒，云带前入口还剩约 18.85 秒。[固定机位与验证](LIGHTING.md#天王星极冠)
+
+海王星可从[完整航线](http://127.0.0.1:5173/?approach=neptune&mode=balanced)、[暗斑上空](http://127.0.0.1:5173/?approach=neptune&start=storm&mode=balanced)、[急流前](http://127.0.0.1:5173/?approach=neptune&start=entry&mode=balanced)或[云顶前](http://127.0.0.1:5173/?approach=neptune&start=loss&mode=lite&hdr=0)开始。先看左侧的深蓝暗斑与右侧的银白云峰。失控后留意右舷的两处撞痕，第三次撞击会让裂纹连起来，约 2.82 秒后破窗。完整航线约 45.10 秒，急流前入口还剩约 23.10 秒。[固定机位与实测](LIGHTING.md#海王星暗斑)
+
+下表各入口从推力开始衰减时进入。第一遍不碰动力键，失控后用鼠标或方向键环顾。第二遍在刚进入时按住左 Shift 和空格，尝试脱离。
+
+| 试飞入口 | 入口至失控 | 失控至坠亡 |
+| --- | ---: | ---: |
+| [太阳](http://127.0.0.1:5173/?approach=sun&start=loss&mode=balanced) | 14.48 秒 | 10.80 秒 |
+| [木星](http://127.0.0.1:5173/?approach=jupiter&start=loss&mode=balanced) | 8.02 秒 | 18.00 秒 |
+| [土星](http://127.0.0.1:5173/?approach=saturn&start=loss&mode=balanced) | 5.62 秒 | 12.6 秒 |
+| [天王星](http://127.0.0.1:5173/?approach=uranus&start=loss&mode=balanced) | 6.25 秒 | 12.6 秒 |
+| [海王星](http://127.0.0.1:5173/?approach=neptune&start=loss&mode=balanced) | 6.28 秒 | 12.6 秒 |
+
+表中为开启辅助、无操作时以 60 Hz 步进测得的模拟时间，不含坠亡后等待飞行记录仪出现的时间。失控前的可脱离时机随操作而变。
+
+同样条件下，太阳从完整航线开始到坠亡共 44.40 秒，高速直冲共 12.47 秒。另可对照[自由直落](http://127.0.0.1:5173/?trial=sun&mode=balanced)和[高速斜入](http://127.0.0.1:5173/?trial=sun&start=dive&mode=balanced)。[固定机位与验证结果](LIGHTING.md#太阳掠飞)
+
 ## 测试与发布
 
 | 命令 | 用途 |

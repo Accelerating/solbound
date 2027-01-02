@@ -7,8 +7,8 @@ const rings='saturn saturn-rings neptune uranus'
 const giants=rings+' jet-deck jupiter saturn-clouds neptune-clouds uranus-clouds'
 const terrain='ground landing '
 const modules={
-  title:'title',mip:'mip',bloom:'bloom',cabin:'cabin',wreck:'wreck',ice:'ice',
-  stars:'starfield',sky:'galaxy-sky',resolve:'sky glass jupiter-resolve',
+  title:'title',mip:'mip',bloom:'bloom',cabin:'cabin',wreck:'film wreck',ice:'ice',
+  stars:'starfield',sky:'galaxy-sky',resolve:'sky film glass jupiter-resolve',
   galaxy:'sky galaxy',solar:'sky solar-bake',lite:'sky lite',
   jetField:'sky jet-field',regolith:'sky regolith',earthField:'sky earth-field',marsField:'sky mars-field',
   venusField:'sky venus-rock',moonField:'sky satellite-field',
@@ -22,8 +22,8 @@ const modules={
   rock:'sky ray hit '+terrain+rocks+' impact rock-pass',
   moon:'sky ray hit '+terrain+'satellite satellite-local moon-pass',
   venus:'sky ray '+terrain+'venus venus-local venus-pass',
-  storm:'sky ray '+giants+' giant storm-pass',
-  plunge:'sky ray sun solar-pass',finish:'sky finish'
+  storm:'sky ray '+giants+' jupiter-storm saturn-skim polar-haze neptune-jet giant storm-pass',
+  plunge:'sky ray sun solar-pass',finish:'sky film finish'
 }
 export const programs=Object.keys(modules)
 const model=['stars','cabin','ice','wreck']
@@ -36,7 +36,7 @@ const samplers=['clamped','globe','tiled']
 // relies on optional float32 filtering or the adapter's extended limits.
 const noise=['randMap']
 const bindings={
-  mip:['sourceImage'],bloom:['sourceImage','fineImage'],cabin:['sceneColor'],ice:['randomMap'],
+  mip:['sourceImage'],bloom:['sourceImage','fineImage'],cabin:['sceneColor'],wreck:['sceneColor'],ice:['randomMap'],
   stars:['dust'],sky:['survey','dust'],resolve:['randMap','sceneColor','historyColor','bloomColor'],
   galaxy:noise,solar:noise,lite:noise,jetField:noise,regolith:noise,earthField:noise,marsField:noise,venusField:noise,moonField:noise,
   visibility:['map0','map2','randMap','solarMap'],
@@ -131,6 +131,9 @@ export async function pipeline(device,key,format){
   const layout=device.createBindGroupLayout({label:key,entries})
   const target={format:display.includes(key)?format:half.includes(key)?'rgba16float':'rgba8unorm'}
   if(key==='stars')target.blend={color:add,alpha:add}
+  // The solid wreck writes alpha one. Its two luminous sprites add light
+  // to the resolved sky or metal underneath without a dark fringe.
+  if(key==='wreck')target.blend={color:{srcFactor:'one',dstFactor:'one-minus-src-alpha'},alpha:add}
   const targets=[target]
   if(key==='visibility')targets.push({format:'rgba32float'})
   const buffers=key==='stars'?[{arrayStride:24,stepMode:'instance',attributes:[

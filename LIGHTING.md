@@ -7,6 +7,91 @@
 - [14 个目的地](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys) · [轻量版关闭 HDR](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&mode=lite&hdr=0) · [九条专用航线](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&passes=1)
 - 固定回放链接可加 `&startup=1` 单测首帧，或加 `&diagnose=1` 排查慢帧。
 
+## 太阳掠飞
+
+[日珥丝束](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=sun&seconds=23.8&mode=lite) · [黑子边缘](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=sun&seconds=28.5) · [舷窗烧蚀](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=sun&seconds=40) · [完整航线回放](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=sun&passes=1) · [手动试飞](README.md#致命进近试飞)
+
+2027-01-02 在 Mac 的 Ego Lite 上，31 条 WebGPU 管线编译通过。均衡与轻量关闭 HDR 的航线回放均完成 2664 个物理步，经过轨道、下降、失控和坠亡。另在游戏中验证均衡掠飞时能转头，轻量高速直冲和均衡掠飞均进入白屏与飞行记录仪。开发时曾遇到旧模块和图形设备断开提示，强制刷新后通过，后续普通导航也能进入掠飞。
+
+1280 × 720 固定机位各预热 30 帧、采样 60 帧。第 23.8 秒轻量模式的帧间隔中位数为 33.3 毫秒，P95 为 38.7 毫秒，最大值 109.8 毫秒。第 40 秒均衡模式的中位数为 33.3 毫秒，P95 为 35.3 毫秒。两处景物不同，不能据此比较画质档位的快慢。轻量模式偶发慢帧与 Windows 表现待复测。
+
+`node --test test/solar.test.js` 覆盖 30、60、120、144 Hz 下的掠飞接续、回望时的轨迹、不同入射速度的熔毁时间和高速直冲的深度边界。
+
+## 木星大红斑
+
+[云顶](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=jupiter&seconds=26) · [深渊](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=jupiter&seconds=28) · [雷暴](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=jupiter&seconds=39.05) · [断电后](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=jupiter&seconds=47.7) · [内爆](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=jupiter&seconds=49.12) · [均衡回放](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=jupiter&passes=1) · [轻量回放](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=jupiter&passes=1&mode=lite&hdr=0) · [手动试飞](README.md#致命进近试飞)
+
+木星的深渊是为这条航线设计的云层开口，位置固定在大红斑内部。按 60 Hz 从进近起点步进，23.58 秒推力开始衰减，31.60 秒失控。第三轮放电最亮，之后三轮逐渐减弱。45.87 秒后再无闪电，46.20 秒仪表断电，49.60 秒坠亡。飞行记录仪保留断电前的读数。深度和压力用于游戏演出。
+
+2027-01-02 在 Mac 的 Ego Lite 上，31 条 WebGPU 管线编译通过。均衡及轻量关闭 HDR 两档均完成 2976 个物理步，每档抽取 250 帧检查轨道、下降、失控和坠亡。另在主机浏览器中通过局域网 HTTPS 打开云顶前入口，确认从自动下降进入风暴眼，仪表断电后黑屏，随后显示「信号丢失」。该次记录仪最后位置为云下 282 千米，原因为舱体内爆。
+
+固定机位使用均衡高画质、1280 × 720，各预热 30 帧再采样 60 帧，表中为帧间隔，单位毫秒。
+
+| 机位 | 中位数 | P95 | 最大值 |
+| --- | ---: | ---: | ---: |
+| 26 秒云顶 | 36.5 | 45.4 | 46.3 |
+| 28 秒深渊 | 46.4 | 62.6 | 66.5 |
+| 39.05 秒雷暴 | 46.4 | 56.8 | 64.1 |
+
+调整前的旧版在第 28 秒测得中位数 55.5 毫秒，P95 为 64.7 毫秒。新版该时刻的飞行高度和视角有变化。深渊和闪电附近仍有慢帧，Windows 表现与实际耳机听感待验证。自动测试覆盖 30、60、120 Hz 下的坠落、最后一轮放电与黑暗时长，以及开启天体自转后的进近位置。
+
+## 土星云顶分离
+
+[金色云海](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=saturn&seconds=47) · [分离近景](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=saturn&seconds=50.5) · [主船与 B 环](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=saturn&seconds=51.8) · [发动机余光](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=saturn&seconds=55.3) · [最后一盏灯](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=saturn&seconds=57.1) · [均衡回放](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=saturn&passes=1) · [轻量回放](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=saturn&passes=1&mode=lite&hdr=0) · [手动试飞](README.md#致命进近试飞)
+
+以 60 Hz 无操作步进，完整航线第 42.00 秒开始衰减推力，47.62 秒失控，48.32 秒左舷失去推力，49.38 秒座舱分离。分离深度从约 89 千米提前到 4.4 千米。56.70 秒记录仪停止更新，60.22 秒坠亡。贴云段采用专用的下沉和侧向滑行曲线。遮挡按主船相对位置、坠落进度和云下深度近似，手动直落的构图和分离深度会不同。
+
+2027-01-02 在 Mac 的 Ego Lite 上，31 条 WebGPU 管线编译通过。均衡及轻量关闭 HDR 各完成 3613 个物理步、抽查 306 帧，均经过轨道、下降、失控、坠亡。另从游戏的云海前入口试飞，失控后按方向键，黑屏后出现「信号丢失」。记录仪显示云下 64 千米、18 千米每秒、6.1 bar，故障为风切变导致座舱分离。开发时曾遇到浏览器复用旧模块导致管线编译失败，强制刷新后正常。
+
+均衡高画质、1280 × 720 固定机位预热 30 帧后采样 60 帧。帧间隔单位为毫秒。
+
+| 机位 | 中位数 | P95 | 最大值 |
+| --- | ---: | ---: | ---: |
+| 47 秒云海 | 33.3 | 34.1 | 50.4 |
+| 51.8 秒主船与光环 | 33.3 | 49.9 | 50.2 |
+| 55.3 秒余光 | 33.3 | 50.0 | 118.0 |
+
+55.3 秒两次复测的 P95 为 49.6、34.3 毫秒，最大值 50.9、50.7 毫秒。仍需跟踪偶发慢帧、实际耳机听感和 Windows 表现。自动测试覆盖 30、60、120、144 Hz 下分离深度、失控速度连续性及主船朝向 B 环的交点，另检查提前转头和动力接管。
+
+## 天王星极冠
+
+[竖直暗环](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=uranus&seconds=8.5) · [浅青极冠](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=uranus&seconds=41) · [窗角霜枝](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=uranus&seconds=47) · [断电后](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=uranus&seconds=51) · [顶部支撑](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=uranus&seconds=53.2) · [均衡回放](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=uranus&passes=1) · [轻量回放](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=uranus&passes=1&mode=lite&hdr=0) · [手动试飞](README.md#致命进近试飞)
+
+按 60 Hz 无操作步进，第 10 秒从贝塔环与埃塔环之间穿过，23 秒转入下降，36.25 秒开始损失推力，42.50 秒失控，44.90 秒仪表提示结霜。48.55 秒主电源离线，49.57 秒仪表熄灭。52.50 秒顶部支撑屈曲，53.73 秒窗台和侧框内折，54.72 秒舱壁合拢，55.10 秒坠亡。模拟保留三次远处放电，浓雾在断电前遮住后两次。冰晶闪光按局部天空方向与旋转晶面计算，霜枝固定在舷窗上。
+
+2027-01-02 在 Mac 的 Ego Lite 上，31 条 WebGPU 管线编译通过。均衡与轻量关闭 HDR 两档各完成 3306 个物理步、抽查 279 帧，均通过轨道、下降、失控和坠亡。另从云带前入口试飞，在温控失效后按住左方向键至结霜。仪表熄灭后进入「信号丢失」，记录仪显示云下 110 千米、19 千米每秒、15.0 bar，原因为座舱受压坍塌。
+
+均衡高画质、1280 × 720 固定机位预热 30 帧后采样 60 帧，帧间隔单位为毫秒。
+
+| 机位 | 中位数 | P95 | 最大值 |
+| --- | ---: | ---: | ---: |
+| 41 秒极冠 | 33.4 | 35.2 | 50.1 |
+| 47 秒结霜 | 33.3 | 49.4 | 51.7 |
+| 51 秒断电后 | 33.3 | 35.1 | 50.9 |
+| 53.2 秒顶部支撑 | 33.3 | 35.2 | 50.2 |
+
+自动测试覆盖暗环姿态、太阳方位、提前转头、手动脱离以及 30、60、120、144 Hz 的降温、断电和结构故障时序。结霜时的慢帧、Windows 表现和耳机听感仍需复测。
+
+## 海王星暗斑
+
+[暗斑](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=neptune&seconds=8) · [银白急流](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=neptune&seconds=27) · [贴近云峰](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=neptune&seconds=30) · [裂纹](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=neptune&seconds=39.4) · [破窗前](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=neptune&seconds=41.47) · [风暴灌入](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=neptune&seconds=42) · [均衡回放](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=neptune&passes=1) · [轻量回放](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=neptune&passes=1&mode=lite&hdr=0) · [手动试飞](README.md#致命进近试飞)
+
+轨道与近景共用暗斑的椭圆坐标。飞船沿北缘下降，右侧急流上方的冰雾随云峰起伏。按 60 Hz 从航线起点步进，32.50 秒失控，34.05、36.07、38.67 秒冰晶击中右舷。第三处裂纹向前两处延伸。41.50 秒破窗，42.53 秒记录仪停写，45.10 秒坠亡。按失控进度触发撞击、玻璃开裂、窗框变形、碎片和声音。玻璃破开前 41.47 秒的固定机位未见碎片，41.70 秒可见碎片从右舷飞出。
+
+2027-01-02 在 Mac 的 Ego Lite 上，31 条 WebGPU 管线编译通过。均衡及轻量关闭 HDR 各完成 2706 个物理步、229 帧抽样，经过轨道、下降、失控和坠亡。开发期间浏览器曾混用新旧模块，强制刷新后通过。离线双声道渲染中，三次撞击与破窗后各 110 毫秒内的右声道均方根电平都高于左声道，实际听感和设备延迟待确认。
+
+固定机位为 1280 × 720 高画质，各预热 30 帧再采样 60 帧。下表为帧间隔，单位毫秒。
+
+| 机位 | 中位数 | P95 | 最大值 |
+| --- | ---: | ---: | ---: |
+| 27 秒均衡 | 33.3 | 35.3 | 51.0 |
+| 27 秒轻量关闭 HDR | 33.3 | 50.2 | 50.4 |
+| 42 秒均衡 | 33.3 | 35.4 | 49.9 |
+| 42 秒轻量关闭 HDR | 33.4 | 49.3 | 124.4 |
+| 42 秒轻量关闭 HDR，开启诊断复测 | 33.3 | 50.0 | 99.5 |
+
+海王星低于 45 千米且风暴管线就绪后跳过被云层完全遮挡的轨道背景，深入浓雾后逐步增大采样间距。42 秒均衡机位的中位数从 47.2 降到 33.3 毫秒。轻量档两次均有 3 帧超过 50 毫秒，偶发慢帧原因和 Windows 表现待查。
+
 ## 高速飞行视角
 
 [前视](http://127.0.0.1:5173/?view=cruise&mode=balanced) · [右前方](http://127.0.0.1:5173/?view=cruise&yaw=25&mode=balanced) · [右侧](http://127.0.0.1:5173/?view=cruise&yaw=90&mode=balanced) · [后视](http://127.0.0.1:5173/?view=cruise&yaw=180&mode=balanced)
@@ -40,7 +125,7 @@
 
 [地球海面](http://127.0.0.1:5173/tools/flight-bench.html?case=surface&body=earth&height=24&lat=-20&lon=-25) · [陆地](http://127.0.0.1:5173/tools/flight-bench.html?case=surface&body=earth&height=80&lat=10&lon=30) · [云层](http://127.0.0.1:5173/tools/flight-bench.html?case=surface&body=earth&height=4800&lat=-20&lon=-25) · [木卫二](http://127.0.0.1:5173/tools/flight-bench.html?case=surface&body=europa&height=22) · [木星云顶](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=jupiter&seconds=27) · [土星环](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=saturn&seconds=13) · [太阳](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=sun&seconds=2) · [银河](http://127.0.0.1:5173/tools/flight-bench.html?case=still&view=galaxy)
 
-`case=surface` 使用离地高度（米），地球支持经纬度。`case=still` 可固定太阳或巨行星进近航线的第 0–45 秒。2027-01-01 在 Apple M1、Ego Lite、1280 × 720 均衡高画质下比较了 19 个机位，基线含上轮岩屑。每次预热 30 帧、采样 60 帧。下表为回调间隔，单位毫秒。
+`case=surface` 使用离地高度（米），地球支持经纬度。`case=still` 可固定太阳或巨行星进近航线的第 0–50 秒。2027-01-01 在 Apple M1、Ego Lite、1280 × 720 均衡高画质下比较了 19 个机位，基线含上轮岩屑。每次预热 30 帧、采样 60 帧。下表为回调间隔，单位毫秒。
 
 | 机位 | 上轮中位数 | 本轮中位数 | 上轮 P95 | 本轮 P95 |
 | --- | ---: | ---: | ---: | ---: |

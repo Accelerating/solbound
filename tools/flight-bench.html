@@ -99,7 +99,7 @@ function still(body){
   }]
   if(!passes[body?.id])throw Error('Choose the Sun or a giant planet')
   const seconds=Number(params.get('seconds')??3)
-  if(!(seconds>=0&&seconds<=45))throw Error('Choose 0–45 seconds')
+  if(!(seconds>=0&&seconds<=70))throw Error('Choose 0–70 seconds')
   return [Math.round(seconds*60),0,60,passes[body.id]]
 }
 

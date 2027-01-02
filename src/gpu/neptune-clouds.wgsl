@@ -115,7 +115,12 @@ fn neptuneOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
   let edgeWind: f32 = jetNoise(geo*vec3f(24.,76.,24.) + vec3f(shear,flow,-shear)*3.5,px/406.);
   core = sat(core + edgeWind*gate*.13);
   let inner: vec3f = mix(vec3f(.11,.315,.55),haze,.203 + .12*shear) + vec3f(.11,.149,.18)*(spiral + .53*braid + .36*shear + .57*edgeWind);
-  var c: vec3f = mix(haze,inner,core*.91);
+  // Trace the winds around the same oval that defines the close pass.
+  let bands = textureSampleLevel(jetMap,tiled,vec2f(atan2(p.y,p.x)/PI+.026*uFrame.time,
+    r*1.74+.06*spiral+.035*braid),log2(max(.001,px*.42)));
+  let whirl = bands.x+.23*bands.y+.18*bands.z;
+  let basin = vec3f(.021,.064,.189)+vec3f(.086,.176,.31)*whirl*whirl;
+  var c = mix(haze*vec3f(.78,.85,.99),mix(inner,basin,.83),core);
   // Intersect the upper shell before evaluating the fast wisps. Shift
   // their shadows across the low deck according to the local sun angle.
   let rise: f32 = sqrt(mu*mu + .00537) - mu;
@@ -189,6 +194,9 @@ fn neptuneOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
   let crystals = textureSampleLevel(jetMap,tiled,crestUV,log2(max(.001,px/20.)));
   let resolveCrest = 1.-smoothstep(88.,311.,px);
   cover *= 1.+resolveCrest*(1.42*(crystals.x-.5)+.87*(crystals.z-.22));
+  let jetRadius = length(p)+.022*spiral+.012*braid;
+  let silver = dustRing(jetRadius,.987,.038)+.41*dustRing(jetRadius,1.064,.022);
+  cover = cover*(1.-.87*core)+gate*silver*(.22+.95*whirl)*smoothstep(-.47,.59,p.y);
   cover = 1.-exp(-1.43*max(0.,cover));
   c = mix(c,vec3f(.962,1.,1.052),cover);
   let day: f32 = pow(sat(L),.51);

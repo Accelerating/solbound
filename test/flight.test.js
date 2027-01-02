@@ -21,9 +21,10 @@ for(const b of bodies){
     f.guide()
     if(b.fatal){
       advance(f,()=>f.phase==='fall',20)
-      advance(f,()=>f.damage>.45,7)
+      const half=b.id===5?10:7
+      advance(f,()=>f.damage>.45,half)
       assert.ok(height(f.pos,b)<0)
-      advance(f,()=>f.phase==='dead',7)
+      advance(f,()=>f.phase==='dead',half)
     }else{
       advance(f,()=>f.phase==='landed',20)
       assert.ok(f.alt<.001)

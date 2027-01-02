@@ -6,6 +6,7 @@
 .DS_Store
 
 # Local source images and high-resolution exports
+/concepts/
 /tools/texture-sources/
 /textures/*.avif
 /textures/*-dem.jpg

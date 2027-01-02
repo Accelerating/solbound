@@ -78,7 +78,11 @@ fn uranusRings(in_col: vec3f, rd: vec3f, closest: f32) -> vec3f {
   tau *= smoothstep(.6,25.,k)*(1. - smoothstep(4100.,25300.,px));
   // At close range resolve the dark core of a ring inside its dust halo.
   let core: f32 = smoothstep(.045,.75,dense)*(1. - smoothstep(26.,170.,px));
-  let stone: vec3f = mix(tint,vec3f(.107,.128,.153),core);
+  // A carbon-dark interior with fine lanes of sunlit grains on its edges.
+  let lanes = (noise(vec3f(r*.122,4.,11.))-.5)*(1.-smoothstep(2.,18.,px));
+  let shoulder = 4.*core*(1.-core);
+  let stone = mix(tint,vec3f(.058,.081,.096),core)
+    +vec3f(.73,.889,.94)*(.13+lanes*.24)*shoulder;
   tau = min(1.,tau*(1. + .79*smoothstep(38.,200.,px)));
   return mix(col,stone*(.07 + .93*lit),tau);
 }

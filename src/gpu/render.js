@@ -4,13 +4,14 @@ import {FrameScheduler,Resolution,History,flightDelta} from '../quality.js'
 import {targets} from './targets.js'
 import {identity,localVector,worldVector} from '../ephemeris.js'
 import {impactFrame,earthWidths,venusWidths,satelliteTiles,openOcean} from '../terrain.js'
-import {failure} from '../failure.js'
+import {failure,portLoss,separation,hullOffset,iceStrikes,breachAt} from '../failure.js'
 import {LightMeter} from '../light.js'
 import {starCatalogue,galacticAxes} from '../starfield.js'
 import {Cockpit,SpeedLines} from '../cockpit.js'
 import {iceRows,ringDensity} from '../rings.js'
 import {sub,scale,dot,len,norm,cross,clamp,smooth,earthAxes,moonAxes,marsAxes,jupiterAxes,neptuneAxes,neptunePole,uranusAxes,saturnAxes,ringPosition,saturnEquator,saturnPole} from '../flight.js'
 
+const paneHits=iceStrikes.flat()
 const axes={solarAxes:identity,mercuryAxes:identity,venusAxes:identity,earthAxes,marsAxes,jupiterAxes,saturnAxes,uranusAxes,neptuneAxes,moonAxes}
 const disks=['rockyDisk','venusDisk','giantDisk','outerDisk']
 const localPipeline=id=>id===0?'plunge':id===2?'venus':id===3?'earth':rocky(id)?'rock':id>=10?'moon':'storm'
@@ -127,8 +128,10 @@ export async function createRenderer(canvas,initialFlight,{mode='balanced',mark,
     const fov=options.fov*(1+response.seat[2])
     const fall=f.fallProgress,flash=f.phase==='impact'?f.elapsed/2.3:0
     const discharge=f.deepAtmosphere?f.discharge:null
+    // Insulating haze swallows the last distant flashes as the bus dies.
+    if(id===7)discharge[2]*=1-smooth((fall-.39)/.17)
     const shock=fall?failure(f).shock:0
-    const shake=shock*.047+(discharge ? .001*f.heat+fall**3*.022+discharge[2]*.007 : fall**2*.055+flash*.1+f.heat*.0025)
+    const shake=reduced.matches?0:shock*.047+(discharge ? .001*f.heat+fall**3*.022+discharge[2]*.007 : fall**2*.024+flash*.1+f.heat*.0025)
     const buffeting=f.gust*.008*Math.sin(14.3*f.time)
     const forward=f.forward.map((v,i)=>v+(Math.random()-.5)*shake+buffeting*f.right[i])
     const view=[f.right,f.up,forward]
@@ -142,7 +145,7 @@ export async function createRenderer(canvas,initialFlight,{mode='balanced',mark,
       size:[w,h],fov,time:f.time,nearID:id,alt:f.alt,fall,flash,heat:f.heat,
       ...lines.update(f,view),
       subpixel:sample?.shift||0,view:view.flatMap(local),groundX:scale(normal,f.body.r).map(x=>x%512),
-      detail:pixels<850000?0:1,cloudDetail:fidelity,depthKm:f.depth,lightning:f.discharge,
+      detail:pixels<850000?0:1,cloudDetail:fidelity,depthKm:f.depth,lightning:discharge||[0,0,0],
       landingFrame:response.frame,engines:response.engines,searchlight:response.lamp,
       saturnSize:[saturnEquator,saturnPole],neptunePole:local(neptunePole),venusUp:normal,
       ringEye:saturnAxes.map(axis=>dot(axis,ringLocal)),
@@ -156,13 +159,16 @@ export async function createRenderer(canvas,initialFlight,{mode='balanced',mark,
       previousFov:sample?.previousFov||0,previousView:sample?.rotation||identity.flat(),translation:sample?.translation||[0,0,0],
       strength:discharge?clamp((1050-f.alt)/670)*clamp((18-f.depth)/17):0,
       optics:[...view.map(v=>dot(v,light.glint)),light.cabin],
-      instruments:[hud&&!f.locked?1:0,f.power,1-f.damage,response.lamp],incident:[f.overload,shock,f.discharge[2],0],
-      aspect:w/h,body:id,clock:f.time,directSun:light.cabin,event:[fall,f.overload,shock,f.discharge[2]],
+      instruments:[hud&&!f.locked?1:0,f.power,1-f.damage,response.lamp],incident:[f.overload,shock,discharge?.[2]||0,0],
+      aspect:w/h,body:id,clock:f.time,directSun:light.cabin,event:[fall,f.overload,shock,discharge?.[2]||0],
       lamp:view.map(v=>dot(v,light.sun))
     }
     Object.entries(axes).forEach(([key,base],i)=>{values[key]=frame(i,base).flat()})
+    if(id===8)values.iceStrikes=paneHits
     if(id===6){
-      const c=f.capsule||f
+      const c=f.breakFrame||f
+      values.joints=[portLoss,separation]
+      values.hull=hullOffset(fall)
       values.capsule=[c.right,c.up,c.forward].flatMap(v=>view.map(u=>dot(v,u)))
     }
     if(f.body.primary){
@@ -180,25 +186,31 @@ export async function createRenderer(canvas,initialFlight,{mode='balanced',mark,
     input.map0=out.sky
     input.intersections=out.hit
     const encoder=device.createCommandEncoder()
-    let p=pass(encoder,[out.sky])
-    draw(p,'sky',buffer,input)
-    p.setVertexBuffer(0,stars)
-    draw(p,'stars',buffer,input,4,catalogue.length/6)
-    p.end()
-    p=pass(encoder,[out.a,out.hit])
-    draw(p,'visibility',buffer,input)
-    p.end()
-    p=pass(encoder,[out.a],null,true)
-    for(const key of disks)draw(p,key,buffer,input)
-    p.end()
-    // Ping-pong the exterior. No pass samples its own render attachment.
-    input.exterior=out.a
-    quad(encoder,'rings',buffer,input,out.b)
-    input.exterior=out.b
-    quad(encoder,'earth',buffer,input,out.a)
-    input.exterior=out.a
     const key=closePass(id,f.alt)
-    if(key&&gpu.programs[key]&&(!f.nearGround||f.hasTerrain)){
+    const localReady=key&&gpu.programs[key]&&(!f.nearGround||f.hasTerrain)
+    // storm-pass discards the entire orbital background below 45 km.
+    // Still draw it during warm-up if the local pipeline isn't ready.
+    let p
+    if(!(id===8&&f.alt<=45&&localReady)){
+      p=pass(encoder,[out.sky])
+      draw(p,'sky',buffer,input)
+      p.setVertexBuffer(0,stars)
+      draw(p,'stars',buffer,input,4,catalogue.length/6)
+      p.end()
+      p=pass(encoder,[out.a,out.hit])
+      draw(p,'visibility',buffer,input)
+      p.end()
+      p=pass(encoder,[out.a],null,true)
+      for(const key of disks)draw(p,key,buffer,input)
+      p.end()
+      // Ping-pong the exterior. No pass samples its own render attachment.
+      input.exterior=out.a
+      quad(encoder,'rings',buffer,input,out.b)
+      input.exterior=out.b
+      quad(encoder,'earth',buffer,input,out.a)
+    }
+    input.exterior=out.a
+    if(localReady){
       quad(encoder,key,buffer,input,out.b)
       input.exterior=out.b
     }
@@ -225,9 +237,9 @@ export async function createRenderer(canvas,initialFlight,{mode='balanced',mark,
     quad(encoder,'resolve',buffer,input,screen)
     p=pass(encoder,[screen],out.depth,true)
     draw(p,'cabin',buffer,input,770,14)
-    const count=id===5&&fall>=.966&&fall<.984?157:id===0&&fall>0&&fall<.94?173:
-      id===6&&fall>.18?412:id===8&&fall>.704?272:0
-    if(count&&gpu.programs.wreck)draw(p,'wreck',buffer,input,36,count)
+    const count=id===5&&fall>=.868&&fall<.984?(fall>=.966?157:9):id===0&&fall>0&&fall<.94?104:
+      id===6&&fall>=portLoss&&fall<.88?412:id===8&&fall>=breachAt&&fall<.935?192:0
+    if(count&&gpu.programs.wreck)draw(p,'wreck',buffer,input,id===6?36:96,count)
     p.end()
     submit(encoder)
     maps.request(f)

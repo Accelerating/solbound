@@ -1,10 +1,10 @@
-import {failure} from './failure.js'
+import {failure,separation,breachAt} from './failure.js'
 import {ringPosition,smooth} from './flight.js'
 import {ringDensity} from './rings.js'
 import {cabinLevels,HullStress} from './acoustics.js'
 
 // Synthesise only sounds conducted through the hull and cockpit electronics.
-let ctx,master,motor,wind,low,filter,nextAlarm=0,nextChip=0
+let ctx,master,starboard,motor,wind,low,filter,nextAlarm=0,nextChip=0
 let hull,resonance,lastStrike=0,lastImpact=-1,previousFlight,noiseBuffer
 let receiver,vent,fanFilter,electronics,mount,stress,lastLoad,heard
 export function initAudio(){
@@ -13,6 +13,9 @@ export function initAudio(){
   ctx=new AudioContext()
   master=ctx.createGain();master.gain.value=0
   master.connect(ctx.destination)
+  starboard=ctx.createStereoPanner()
+  starboard.pan.value=.69
+  starboard.connect(master)
   const gain=()=>{
     const g=ctx.createGain()
     g.gain.value=0;g.connect(master)
@@ -138,24 +141,61 @@ function cabin(f,t,ramp,radio,volume){
 }
 function impact(id,index){
   if(id===0){
-    burst(4100,.72,.29)
-    beep(332,.21,.061,86)
+    // Brittle tile snaps give way to a venting line and a buckling frame.
+    burst([4600,3300,1220,410][index],[.13,.21,.82,.53][index],.29)
+    beep(332-index*61,.21+.08*index,.061+.028*index,86-17*index)
   }else if(id===5){
-    const crush=index===3
-    burst(crush?1700:470,crush?.25:.48,crush?1.14:.61)
-    beep(crush?148:207,crush?.29:.72,crush?.59:.142,crush?24:68)
-    beep(52,.89,.21,24)
+    if(index===3){
+      burst(1780,.22,1.08,62)
+      beep(158,.31,.52,23)
+      burst(342,.47,.72,33,master,.058)
+    }else{
+      // Each joint slips, rings, then unloads into a lower resonance.
+      const hz=[238,162,112][index]
+      burst(1840,.16,.32,310)
+      beep(hz,.69+.28*index,.113,hz*.42)
+      burst(512,.81+.33*index,.49,66,master,.071)
+      beep(hz*2.38,.35,.046,hz*1.56,master,.12+.07*index)
+      if(index===2)burst(2980,.094,.23,620,master,.38)
+    }
   }else if(id===6){
-    burst(2160,.78,.78)
-    beep(98,.63,.31,26)
-    beep(327,.27,.072,142)
+    // Port strut, retaining pins, release collar, then the telemetry relay.
+    if(index===3){
+      burst(1450,.094,.19)
+      beep(317,.16,.046,113)
+    }else{
+      const release=index===2
+      burst(2160,release?.78:.23,release?.78:.38)
+      beep([174,273,98][index],release?.63:.31,release?.31:.14,26)
+      burst(890,.18,.31,180,master,.073)
+    }
   }else if(id===7){
-    beep(126-index*16,1.32,.172,32)
-    burst(281,.84,.62)
-    if(index>=2)beep(246,.38,.082,72)
+    // A brief relay click, then the two supports and the pressure shell.
+    if(index===0){
+      burst(1370,.098,.16,510)
+      beep(144,.26,.049,45)
+    }else{
+      const load=[0,.24,.41,.69][index]
+      burst(316,.43,load,61)
+      beep(128-index*18,.54,.27*load,27)
+      burst(2630,.118,.38*load,435,master,.068)
+    }
   }else{
-    burst(4200,.41,index===3?.92:.42)
-    beep(253,.28,.142,49)
+    // Short glass pings, propagation through the laminate, then the seal tears.
+    if(index<3){
+      const hz=[4360,3570,2880][index]
+      burst(hz,.13,.44+.12*index,890,starboard)
+      beep(hz*.47,.19,.073,hz*.37,starboard)
+      if(index===2){
+        for(const delay of [.049,.132,.27,.43,.71]){
+          burst(3920-1900*delay,.15,.29,710,starboard,delay)
+        }
+      }
+    }else{
+      burst(5180,.54,.97,540,starboard)
+      beep(252,.33,.19,47,starboard)
+      burst(1190,.92,.62,328,master,.086)
+    }
   }
 }
 function fallingAudio(f,ramp,t){
@@ -165,43 +205,48 @@ function fallingAudio(f,ramp,t){
   lastImpact=index
   let level,cutoff,metal,frequency
   if(id===0){
-    level=.55+.21*p
-    cutoff=710+3260*p*p+280*Math.sin(f.time*7.3)
-    metal=.51+.24*Math.sin(f.time*11.2)
-    frequency=243+392*p
+    const venting=smooth((p-.29)/.23)*(1-smooth((p-.7)/.28))
+    level=.18+.51*venting
+    cutoff=710+3010*venting+180*Math.sin(f.time*7.3)
+    metal=(.42+.18*Math.sin(f.time*11.2))*(1-smooth((p-.85)/.14))
+    frequency=243-179*p
     if(t>nextChip){
-      burst(2700,.12,.18)
-      nextChip=t+.06+Math.random()*.27
+      burst(2700,.12,.17*(1-p))
+      nextChip=t+.08+Math.random()*.31
     }
   }else if(id===5){
     const tremor=.5+.5*Math.cos(f.time*5.07+Math.sin(f.time*2.3))
-    level=.42*(1.-p)+.22*pulse
-    cutoff=260+110*tremor+510*pulse
-    metal=.39+.28*tremor+.31*pulse
-    frequency=94-46*p+19*tremor
+    const hush=smooth((p-.57)/.24)
+    level=(.48-.28*p)*(1-hush)+.19*pulse
+    cutoff=340+180*tremor+610*pulse-210*hush
+    metal=(.35+.26*tremor+.31*pulse)*(1-.81*hush)
+    frequency=111-59*p+16*tremor
     if(strike>lastStrike&&pulse>.02){
-      beep(68,1.36,.24,25);burst(223,.88,.59)
+      const force=Math.sqrt(pulse)
+      const delay=.07+.21*(1-force)
+      beep(68,1.36,.24*force,25,master,delay)
+      burst(263,.98,.69*force,55,master,delay)
     }
   }else if(id===6){
-    const attached=1-smooth((p-.472)/.064)
+    const attached=1-smooth((p-separation)/.064)
     level=.053+attached*(.58+.23*Math.sin(f.time*2.6))
     cutoff=206+attached*(830+442*Math.cos(f.time*1.34))
     metal=.172+attached*.69
     frequency=61+attached*(45+28*Math.sin(f.time*8))
   }else if(id===7){
-    const fading=1-smooth(p/.29)
-    level=.012+.29*fading
+    const fading=1-smooth(p/.46)
+    level=.29*fading
     cutoff=92+fading*208
-    metal=.041+.28*fading
+    metal=.32*fading
     frequency=52+16*fading
   }else{
-    const jet=smooth((p-.699)/.08)
+    const jet=smooth((p-breachAt)/.084)
     level=.46+.23*f.gust+.24*jet
     cutoff=940+590*f.gust+2040*jet+141*Math.cos(t*9.12)
     metal=.45+.42*p
     frequency=116+74*Math.sin(t*4.315)
-    if(t>nextChip&&p<.8){
-      burst(1710+Math.random()*2800,.077,.29)
+    if(t>nextChip&&p>=breachAt&&p<.85){
+      burst(1710+Math.random()*2800,.077,.21,880,starboard)
       nextChip=t+.046+Math.random()*.104
     }
   }

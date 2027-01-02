@@ -1,23 +1,36 @@
 import {t} from './i18n.js'
 
+export const portLoss=.055,separation=.14
+// Normalized pane positions and fall progress. The third strike opens
+// the main fracture, then the weakened pane lets go at the same point.
+export const iceStrikes=[[.79,.37,.123],[.53,.08,.282],[.65,.211,.489],[.65,.211,.713]]
+const iceTimes=iceStrikes.map(hit=>hit[2])
+export const breachAt=iceTimes[3]
+// Metres relative to the capsule, in its axes at the start of the fall.
+// The ship retains forward speed while the capsule decelerates in the cloud.
+export function hullOffset(progress){
+  const t=Math.max(0,progress-separation)*12.6
+  return [11-4.48*t,-1.4+3.53*t-.28*t*t,6+4.7*t+.51*t*t]
+}
+
 // Each recorder stops when its instrument bus loses power. The physical
 // plunge continues independently until the hull fails.
 const scenarios={
   0:{cause:'solarLoss',cut:.7,
     stages:['heatShield','coolant','glass','melting'],
     at:[.23,.49,.84],impacts:[.14,.32,.57,.83]},
-  5:{cause:'implosion',cut:.941,
+  5:{cause:'implosion',cut:.811,
     stages:['stormEye','beam','buckle','implosion'],
-    at:[.34,.67,.966],impacts:[.33,.59,.812,.966]},
+    at:[.32,.64,.966],impacts:[.32,.64,.868,.966]},
   6:{cause:'saturnLoss',cut:.72,
     stages:['shear','port','separation','telemetry'],
-    at:[.18,.472,.91],impacts:[.18,.304,.472,.674]},
+    at:[portLoss,separation,.69],impacts:[portLoss,.1,separation,.61]},
   7:{cause:'pressureLoss',cut:.56,
     stages:['thermal','frost','blackout','collapse'],
     at:[.19,.48,.793],impacts:[.49,.793,.891,.969]},
   8:{cause:'neptuneLoss',cut:.795,
     stages:['crosswind','ice','starboard','exposure'],
-    at:[.123,.489,.713],impacts:[.123,.282,.489,.713]}
+    at:[iceTimes[0],iceTimes[2],breachAt],impacts:iceTimes}
 }
 export function failure(f){
   const id=f.body.id

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight,add,bodies,dot,height,len,norm,ringPosition,saturnAxes,saturnSite,scale,sub,surfaceDistance} from '../src/flight.js'
+import {failure,hullOffset,separation} from '../src/failure.js'
 import {iceRows,ringDensity} from '../src/rings.js'
 
 const saturn=bodies[6]
@@ -85,7 +86,7 @@ test('Looking around through the rings preserves the route, manual controls take
 })
 
 test('Cloud entry and hull failure are continuous at different playback rates',()=>{
-  for(const fps of [30,60,120]){
+  for(const fps of [30,60,120,144]){
     const f=Flight.ringApproach()
     advance(f,40,fps)
     assert.equal(f.phase,'descent')
@@ -111,6 +112,47 @@ test('Cloud entry and hull failure are continuous at different playback rates',(
     assert.equal(f.phase,'dead')
     assert.equal(f.damage,1)
   }
+})
+
+test('Separation is at the cloud tops and the tumbling hull crosses the B ring',()=>{
+  for(const hz of [30,60,120,144]){
+    const f=Flight.ringApproach().startClock()
+    advance(f,47,hz)
+    assert.equal(f.phase,'descent')
+    while(f.time<50&&f.fallProgress<separation)f.step(1/hz)
+    assert.equal(failure(f).index,2)
+    assert.ok(f.depth>4&&f.depth<5)
+    assert.ok(f.elapsed>1.75&&f.elapsed<1.81)
+    const frame=f.breakFrame
+    advance(f,Math.round((3.8-f.elapsed)*hz)/hz,hz)
+    const [a,b,c]=hullOffset(f.fallProgress)
+    const ray=add(add(scale(frame.right,a),scale(frame.up,b)),scale(frame.forward,c))
+    const [x,y,z]=ringPosition(f.pos,f.world)
+    const distance=-y/dot(ray,saturnAxes[1])
+    const radius=Math.hypot(x+distance*dot(ray,saturnAxes[0]),z+distance*dot(ray,saturnAxes[2]))
+    assert.ok(distance>0&&radius>92000&&radius<117580)
+    assert.ok(dot(f.forward,norm(ray))>.92)
+    assert.ok(dot(f.up,ray)>0)
+    assert.equal(surfaceDistance(f.pos,norm(ray),f.body),Infinity)
+  }
+})
+
+test('Looking away before contact leaves the release frame and drift unchanged',()=>{
+  const a=Flight.ringApproach().startClock(),b=Flight.ringApproach().startClock()
+  advance(a,43)
+  advance(b,43)
+  b.look(1.25,.24)
+  advance(a,9)
+  advance(b,9)
+  assert.ok(dot(a.forward,b.forward)<.7)
+  assert.ok(len(sub(a.pos,b.pos))<1e-6)
+  assert.deepEqual(a.breakFrame,b.breakFrame)
+  assert.ok(dot(a.normal,a.fallPoint)<1-1e-8)
+  const escape=Flight.ringApproach()
+  advance(escape,42)
+  escape.step(1/60,{brake:true,lift:1})
+  assert.equal(escape.phase,'free')
+  assert.equal(escape.ringSkim,false)
 })
 
 test('Ring slabs skip only rows wholly outside the ice envelope on either side of the crossing',()=>{

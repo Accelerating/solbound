@@ -7,6 +7,12 @@ fn saturateValue(x: f32) -> f32 {
 fn hash1(i: f32) -> f32 {
   return fract(sin(i*13.41 + 6.)*4321.03);
 }
+
+// The thin upper retainer and two brazed joints heat before the spar.
+fn hotJoint(s: f32) -> f32 {
+  let d = min(abs(s-1.19),abs(s-1.81));
+  return .8*exp(-d*9.)+.61*exp(-abs(s-2.36)*15.)+.18*exp(-abs(s-1.5)*2.);
+}
 struct Varyings {
   @builtin(position) clip: vec4f,
   @location(0) position: vec3f,
@@ -43,37 +49,55 @@ fn project() {
   xy += (1.74 - z)*uFrame.seat.xy - xy*uFrame.seat.z*.68;
   xy += (1.24 - z)*vec2f(sin(uFrame.clock*13.3),cos(uFrame.clock*18.9))*(.005*load + .065*uFrame.event.z);
   if(uFrame.body==5){
-    let strain: f32 = smoothstep(.28,.93,p);
-    let slam: f32 = smoothstep(.966,.981,p);
-    // A compressed spar yields first at the joints, then folds inwards.
-    let folds: f32 = max(0.,1. - abs(v.x + .29 - .39*v.y)*2.35) + .76*max(0.,1. - abs(v.y + .32*v.x)*3.14);
-    xy -= rim*vec2f(.133,.169)*strain*(.39 + 1.05*folds);
-    xy -= rim*slam*(1.07 + .28*folds + .08*abs(fract(s*8.) - .5));
-    z -= .064*strain*folds + .22*slam;
+    // The crown kinks, the port brace buckles and a lower fastener
+    // shears away. Outer backing strips lag the inner glazing bead.
+    let crown = max(0.,1.-abs(s-1.375)*4.3);
+    let port = max(0.,1.-abs(s-2.5)*3.8);
+    let sillJoint = max(0.,1.-abs(s-3.75)*4.7);
+    let slip = .074*crown*smoothstep(.32,.336,p)
+      + .088*port*smoothstep(.64,.658,p)
+      + .136*sillJoint*smoothstep(.868,.878,p);
+    let bow = smoothstep(.25,.966,p)*(.053+.046*(port+crown));
+    let lip = 1.-smoothstep(.025,.17,profile.x);
+    let bend = bow+slip*(.68+.47*lip);
+    let slam = smoothstep(.966,.981,p);
+    xy -= rim*(bend+slam*(1.04+.29*(port+crown+sillJoint)));
+    z -= .59*bend+.22*slam;
   }
   if(uFrame.body==0){
-    let soft: f32 = smoothstep(.32,.92,p);
-    let melt: f32 = .47 + .17*sin(31.*s + uFrame.clock*1.4) + .35*cos(14.*s + uFrame.clock*.44);
-    xy.y -= soft*max(0.,rim.y)*(.18 + .38*melt);
-    xy += soft*vec2f(.05*sin(s*25. + uFrame.clock*1.7),.021*cos(s*64. + uFrame.clock));
-    z += soft*.046*cos(s*31.);
+    let joint = hotJoint(s);
+    let thin = 1.-smoothstep(.025,.18,profile.x);
+    let yieldAt = .64-.27*joint-.12*thin;
+    let soft = smoothstep(yieldAt,yieldAt+.36,p);
+    let buckle = soft*(.015+.041*thin+.146*joint);
+    xy -= rim*buckle;
+    z += buckle*(.18+.13*thin);
   }
   if(uFrame.body==6){
-    let shear: f32 = smoothstep(.127,.274,p);
-    let split: f32 = smoothstep(.47,.59,p);
+    let shear: f32 = smoothstep(.014,uFrame.joints.x+.024,p);
+    let split: f32 = smoothstep(uFrame.joints.y,uFrame.joints.y+.05,p);
     xy.x += shear*.088*max(0.,-v.x)*(.63 + v.y) + .024*split*v.y;
     z += .087*shear*v.y*max(-v.x,0.);
   }
   if(uFrame.body==7){
-    let dent: f32 = .16*smoothstep(.49,.56,p) + .39*smoothstep(.793,.822,p) + .38*smoothstep(.891,.922,p);
-    let kink: f32 = max(0.,1. - abs(v.x - .43*v.y)*1.32);
-    xy.y -= sign(v.y)*dent*abs(v.y)*(.45 + .56*kink);
-    xy.x -= rim.x*.24*dent*(1. - abs(v.y));
-    xy -= rim*smoothstep(.969,.994,p)*1.04;
-    z -= kink*dent*.14;
+    // The frozen seal holds as the thin retaining lip bends away. A
+    // buckle travels from the top clamp to the opposite sill and jamb.
+    let lip = 1.-smoothstep(.03,.17,profile.x);
+    let clampTop = max(0.,1.-abs(s-1.375)*2.4);
+    let heel = max(0.,1.-abs(s-3.625)*2.6);
+    let jamb = max(0.,1.-abs(s-2.5)*1.9);
+    let crown = smoothstep(.793,.843,p);
+    let sill = smoothstep(.891,.928,p);
+    let joint = crown*(.081+.34*clampTop)+sill*(.095+.38*heel+.23*jamb);
+    let flex = .084*smoothstep(.49,.67,p)*(1.+clampTop);
+    let dent = (flex+joint)*(.73+.35*lip);
+    let snap = smoothstep(.969,.991,p);
+    xy -= rim*(dent+snap*(1.03+.22*heel));
+    xy.x += .064*(crown*clampTop-sill*heel);
+    z -= dent*.42+.17*snap;
   }
   if(uFrame.body==8){
-    let breach: f32 = smoothstep(.702,.787,p)*smoothstep(.41,1.,v.x);
+    let breach: f32 = smoothstep(0.,.085,p-uFrame.iceStrikes[3].z)*smoothstep(.41,1.,v.x);
     xy += vec2f(breach*.32,breach*.072*sin(v.y*18.));
     z -= .28*breach;
   }
@@ -159,20 +183,33 @@ fn shade() {
   c += vec3f(1.,.39,.16)*uFrame.event.z*(.12 + .23*lip);
   var power: f32 = 1. - smoothstep(.57,.92,p + .22*hash1(floor(st.x)));
   if(uFrame.body==7){
-    power *= 1. - smoothstep(.29,.58,p);
+    power *= 1.-smoothstep(.38,.56,p+.046*hash1(floor(st.x)));
   }
   c += mix(vec3f(.41,.829,.932),vec3f(1.,.21,.041),load)*power*light;
   if((uFrame.body==0 && load>0.)){
-    let heat: f32 = load*(.29 + .118*sin(st.x*2.3 + uFrame.clock*.72) + .064*grain) + p*.88;
-    c += vec3f(1.43,.25,.024)*smoothstep(.27,.85,heat);
-    c += vec3f(.91,.86,.62)*smoothstep(.64,1.134,heat);
-    c = mix(c,vec3f(1.),smoothstep(.842,.995,p));
+    let joint = hotJoint(st.x);
+    let heat = .115*load+p*(.59+.23*lip)+joint*(.28*load+.39*p)+.062*grain;
+    let charred = rubber*smoothstep(.32,.54,heat);
+    c *= 1.-.84*charred;
+    let edgeHeat = heat-.35*charred+.16*seam;
+    c += vec3f(.85,.085,.008)*smoothstep(.27,.77,edgeHeat);
+    c += vec3f(.46,.61,.135)*smoothstep(.62,1.04,edgeHeat);
+    c += vec3f(.22,.35,.75)*smoothstep(.88,1.29,edgeHeat);
+    c = mix(c,vec3f(1.),smoothstep(.88,.994,p));
   }
   if(uFrame.body==7){
-    c = mix(c,c*.55 + vec3f(.023,.051,.064)*grain,smoothstep(.12,.64,p));
-    c *= 1. - smoothstep(.974,1.,p);
+    let joint = exp(-abs(st.x-11.)*1.55)+exp(-abs(st.x-29.)*1.87)+exp(-abs(st.x-20.)*2.3);
+    let rime = smoothstep(.15,.63,p+.17*joint)*(.15+.85*lip);
+    let silver = vec3f(.41,.72,.82)*(.13+.54*grain)*rime;
+    c = c*(1.-.45*rime)+silver*(.32+seam+joint*.61);
+    c *= 1.-.49*smoothstep(.52,.75,p);
+    c *= 1.-smoothstep(.969,.993,p);
   }
   if(uFrame.body==5){
+    let crease = exp(-abs(st.x-11.)*2.)+exp(-abs(st.x-20.)*2.6)+exp(-abs(st.x-30.)*3.);
+    let edge = (lip*.66+glint+.35*fresnel)*(1.-rubber);
+    c *= 1.-.55*smoothstep(.68,.87,p);
+    c += vec3f(.59,.16,.038)*crease*edge*smoothstep(.31,.84,p)*(.21+uFrame.event.z);
     c *= 1. - smoothstep(.978,.987,p);
   }
   pixel = vec4f(c,1);

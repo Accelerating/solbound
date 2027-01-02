@@ -113,7 +113,7 @@ test('Five different blackout timelines cut receiver, alarms, fan, then avionics
   for(const body of bodies.filter(b=>b.fatal)){
     const f=Flight.trial(body).startClock()
     f.setPhase('fall')
-    const duration=body.id===0?10:12.6
+    const duration=body.id===0?10:body.id===5?18:12.6
     const cut=failure(f).cut*duration
     f.elapsed=cut*.32
     assert.ok(earthLink(f).offline)

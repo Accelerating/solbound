@@ -56,18 +56,20 @@ const siteBody=trial||preview||surface
 const project=({3:earthSite,4:marsSite,6:saturnSite,7:uranusSite,8:neptuneSite,9:moonSite})[siteBody?.id]
 const site=siteBody?.primary?satelliteSite(siteBody,coordinate('lat'),coordinate('lon')):project?.(coordinate('lat'),coordinate('lon'))
 const diveTrial=!!trial&&params.get('start')==='dive'
+const directSun=trial?.id===0&&params.get('start')==='direct'
 const tiltTrial=!!trial&&!trial.fatal&&params.get('start')==='tilt'
 const sunwardTrial=trial?.id===3&&params.get('start')==='sunward'
 const waitForThrottle=!!trial&&!trial.fatal&&!diveTrial&&!tiltTrial
-const startTrial=()=>diveTrial?Flight.diveTrial(siteBody,options.assisted):
+const startTrial=()=>directSun?Flight.solarDive(options.assisted):
+  diveTrial?Flight.diveTrial(siteBody,options.assisted):
   sunwardTrial?Flight.sunwardTrial(options.assisted):
   tiltTrial?Flight.tiltTrial(siteBody,options.assisted,site):
   Flight.trial(siteBody,options.assisted,site,siteBody)
 // The star map, replay button and direct links all use the same route.
 const passes=[
   ...outerMoons.map(b=>({id:b.id,key:'survey'+b.en,fly:assisted=>Flight.satelliteApproach(b,assisted),entry:11})),
-  {id:0,key:'solar',fly:Flight.solarApproach,entry:18},
-  {id:5,key:'storm',fly:Flight.stormApproach,entry:20},
+  {id:0,key:'solar',fly:Flight.solarApproach,entry:18,skip:'skim',at:21},
+  {id:5,key:'storm',fly:Flight.stormApproach,entry:20,skip:'abyss',at:23},
   {id:6,key:'rings',fly:Flight.ringApproach,entry:36,skip:'rings',at:9},
   {id:7,key:'polar',fly:Flight.uranusApproach,entry:31,skip:'rings',at:6},
   {id:8,key:'vortex',fly:Flight.neptuneApproach,entry:22,skip:'storm',at:8}
@@ -378,7 +380,7 @@ function instruments(fov){
   display.classList.toggle('blackout',outage>=1)
   display.classList.toggle('dropout',outage>=.52)
   display.classList.toggle('disabled',f.locked)
-  display.classList.toggle('static',!!loss&&loss.progress>.19&&
+  display.classList.toggle('static',!!loss&&(loss.id===6||loss.progress>.19)&&
     (loss.shock>.21||loss.id===0&&Math.sin(f.time*22)>.5))
   const hover=f.phase==='hover',low=hover||f.phase==='landed'
   const piloted=hover||f.phase==='free'
@@ -423,8 +425,8 @@ function flightNotice(loss,hazard,falling,warning){
   if(trialReady)return body+' · 180 m · '+t(touch.matches?'trialTouch':sunwardTrial?'trialRise':'trialKey')
   if(loss){
     if(loss.id===0)return t('photosphere')+' · '+loss.state
-    if(loss.id===6&&loss.progress>.47)return t('hullLost')
-    if(loss.id===7&&loss.progress>.4)return t('powerLost')
+    if(loss.id===6&&loss.index===3)return t('hullLost')
+    if(loss.id===7&&loss.progress>=.48)return t('powerLost')
     return t('depthPressure',{depth:range(f.depth),pressure:loss.pressure.toFixed(1)})
   }
   const drivingIn=f.phase==='free'&&f.verticalSpeed<dot(f.drift,f.normal)-1

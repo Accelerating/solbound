@@ -84,88 +84,151 @@ fn canopy(scene: vec3f) -> vec3f {
     let filament: f32 = noise(vec3f(q*8.,uFrame.time*.42));
     sheen += vec3f(.31,.076,.016)*heat*(.36 + .64*filament);
   }
-  if(((((uFrame.nearID==7 || uFrame.nearID==8)) && uFrame.alt<1850.) && rim>.64)){
-    let chill: f32 = (1. - smoothstep(0.,1850.,uFrame.alt))*(1. - smoothstep(.075,.31,uFrame.fall));
-    let fog: f32 = noise(vec3f(q*9.,31.));
-    let coverage: f32 = smoothstep(.83,1.04,rim + .22*(fog - .5))*chill;
-    if(coverage>0.){
-      var ice: f32 = fern(rot(.24)*q*3.14 + vec2f(fog*.39)) + .66*fern(rot(.92)*q*7.5 + vec2f(.23) + vec2f(fog*.63));
-      sheen += vec3f(.48,.79,.92)*coverage*(.17 + .55*ice);
-    }
-  }
   return scene + max(vec3f(0.),vec3f(1.) - scene)*sheen*live;
 }
 
-fn frost(in_scene: vec3f, q: vec2f, rim: f32) -> vec3f {
-  var scene = in_scene;
-  let t: f32 = smoothstep(.06,.896,uFrame.fall);
-  if(t<=0.){
-    return scene;
-  }
-  let cloud: f32 = fbm(vec3f(q*4.,31.));
-  let clump: f32 = noise(vec3f(q*21.,32.));
-  let boundary: f32 = mix(rim,length(screen)*.93,.61) + .43*(cloud - .54) + .17*(clump - .5);
-  let front: f32 = 1.18 - 1.09*t;
-  let film: f32 = smoothstep(front - .16,front + .18,boundary);
-  let crystal: f32 = fern(rot(.24)*q*3.14 + vec2f(cloud*.39)) + .66*fern(rot(.92)*q*7.5 + vec2f(.23));
-  let grit: f32 = noise(vec3f(q*127.,17.));
-  let edge: f32 = exp(-abs(boundary - front)*9.);
-  let fog: f32 = film*(.27 + .52*clump + .38*grit);
-  let tint: vec3f = vec3f(.52,.806,.886)*(.34 + .37*cloud + uFrame.incident.z*.18);
-  scene = mix(scene,tint,sat(fog)*.89);
-  scene += vec3f(.49,.81,.9)*(.12 + .58*crystal)*(.56*edge + .32*film);
-  return scene*(1. - .68*smoothstep(.52,.989,uFrame.fall))*(1. - smoothstep(.971,.998,uFrame.fall));
+// One tapered stem with staggered branches, each bearing smaller teeth.
+// Only the tips advance. Mature branches stay locked to the glass.
+fn rime(p: vec2f, age: f32, seed: f32) -> f32 {
+  let id = floor(p.x);
+  let k = hash(vec2f(id,seed));
+  let split = hash(vec2f(seed+3.,id));
+  let root = .23+.54*split;
+  let y = p.y;
+  let lean = (.5-root)*.67+(.5-k)*.29;
+  let x = fract(p.x)-root-lean*y+.043*sin(y*6.2+k*6.);
+  let tip = min(1.55,(age-.36*k)*(.73+.53*split));
+  if(y<0. || y>tip || abs(x)>.42){return 0.;}
+  let side = abs(x);
+  let axial = y-(.58+.29*k)*side+.011*sin(36.*y+seed);
+  let spacing = .046+.063*k;
+  let rank = axial/spacing+.39*sign(x);
+  let index = floor(rank+.5);
+  let jitter = hash(vec2f(index+seed,id+sign(x)));
+  let limit = min(.37,(tip-axial)*.6)*(.18+.82*jitter);
+  let rib = (rank-index)*spacing;
+  let taper = smoothstep(0.,.17,tip-y);
+  let stem = exp(-abs(x)*mix(232.,78.,taper));
+  let branch = exp(-abs(rib)*143.)*(1.-smoothstep(limit-.033,limit,side));
+  let barb = abs(fract((side-.66*abs(rib))*42.+jitter)-.5);
+  let teeth = exp(-barb*6.)*(1.-smoothstep(.004,.035,abs(rib)))
+    *smoothstep(.02,.068,side)*(1.-smoothstep(.0,.027,side-limit));
+  let border = smoothstep(.0,.089,min(fract(p.x),1.-fract(p.x)));
+  return (stem+.85*branch+.64*teeth)*smoothstep(0.,.052,tip-y)*border;
+}
+
+fn frost(scene: vec3f, q: vec2f, rim: f32) -> vec3f {
+  let p = uFrame.fall;
+  let age = smoothstep(.13,.82,p);
+  if(age<=0.){return scene;}
+  let aspect = uFrame.size.x/uFrame.size.y;
+  let sill = 1.-abs(q.y);
+  let jamb = aspect-abs(q.x);
+  let cloud = fbm(vec3f(q*4.,31.));
+  let chill = .2*(cloud-.5)+.14*(noise(vec3f(q*13.,32.))-.5);
+  // Nucleation at the lower port gasket, then the opposite jamb.
+  let root = smoothstep(.64,1.5,-screen.x-screen.y)+.67*smoothstep(.56,1.,screen.x);
+  let reach = age*1.04+.44*root*smoothstep(.13,.36,p)+chill;
+  let edge = min(sill,jamb);
+  let cover = smoothstep(.09,.41,reach-edge);
+  // The angled families overlap in the corners. Each one runs out
+  // before the midline, leaving a ragged patch of thinner ice.
+  let seed = select(2.,13.,q.y>0.);
+  let side = select(8.,25.,q.x>0.);
+  let stems = vec2f(q.x+.39*sill+.048*cloud,sill);
+  let basal = rime(stems*2.06,reach*2.03,seed);
+  let lateral = rime(vec2f(q.y-.33*jamb,jamb)*2.35,reach*2.26,side);
+  let fork = rime(vec2f(q.x-.63*sill,sill)*2.93,reach*2.6,seed+34.);
+  let bud = rime(vec2f(q.y+.5*jamb,jamb)*3.62,reach*2.79,side+9.);
+  let branches = max(max(basal,lateral),.76*max(fork,bud));
+  let grit = noise(vec3f(q*178.,7.));
+  let needles = fern(rot(.67)*q*8.+vec2f(chill))*.41;
+  let tip = 1.-smoothstep(.11,.66,reach-edge);
+  let crystals = (.52+.82*grit)*branches*(.35+.65*tip)+cover*(needles+.26*grit);
+  let frostLight = vec3f(.59,.893,.973)*(.7+.22*cloud);
+  let lobe = smoothstep(.24,.84,rim);
+  let glass = mix(scene,vec3f(.093,.217,.263)*(.38+1.1*cloud),cover*.85);
+  let reflected = .44+.39*lobe+.21*dot(uFrame.lamp.xy,screen);
+  let iced = glass+frostLight*crystals*reflected*smoothstep(.13,.23,p);
+  return iced*(1.-.73*smoothstep(.46,.94,p))*(1.-smoothstep(.969,.994,p));
+}
+
+// A narrow fracture grows from the last blow to each pre-existing pit.
+// Keep the endpoints fixed as the cracks lengthen, including on narrow panes.
+fn splitPane(point: vec2f, span: vec2f, age: f32, jag: f32, pixelWidth: f32) -> f32 {
+  let u = dot(point,span)/dot(span,span);
+  let side = dot(point,normalize(vec2f(-span.y,span.x)));
+  let offset = jag*.033*sin(PI*sat(u));
+  let range = smoothstep(0.,.054,age);
+  return step(0.,age)*smoothstep(-.016,0.,u)*(1.-smoothstep(range,range+.016,u))*(1.-smoothstep(.0,pixelWidth,abs(side-offset)));
 }
 
 fn breach(in_scene: vec3f, q: vec2f, aspect: f32) -> vec3f {
   var scene = in_scene;
-  let p: f32 = uFrame.fall;
-  let blast: f32 = smoothstep(.703,.788,p);
-  let point: vec2f = q - vec2f(aspect*.65,.211);
-  var angle: f32 = atan2(point.y,point.x);
-  var r: f32 = length(point);
-  let zig: f32 = noise(vec3f(q*37.,1.))*.012 + noise(vec3f(q*11.,3.))*.045;
-  let edge: f32 = abs(sin(9.*angle + 1.7*r + 11.*zig))*r;
-  let spokes: f32 = (1. - smoothstep(.001,.019,edge))*exp(-1.7*r);
-  let band: f32 = abs(fract(r*6.41 + .23*sin(6.*angle) + 3.42*zig) - .5);
-  let web: f32 = (1. - smoothstep(.001,.031,band))*exp(-4.*r);
-  let crack: f32 = smoothstep(.488,.575,p)*(spokes + .74*web);
-  // Each impact has its own start time. The pits precede the main fracture.
-  let grid: vec2f = rot(.174)*q*vec2f(4.,4.7);
-  let id: vec2f = floor(grid);
-  let seed: f32 = hash(id);
-  let pit: vec2f = fract(grid) - vec2f(.16) - .68*vec2f(hash(id + vec2f(9.)),hash(id - vec2f(1.)));
-  let size: f32 = .28 + .81*pow(hash(id + vec2f(27.)),3.);
-  let dist: f32 = length(pit)/size;
-  let split: f32 = abs(sin(atan2(pit.y,pit.x)*(3. + floor(4.*seed)) + 31.*seed + dist*3.));
-  let star: f32 = exp(-split*19.)*(1. - smoothstep(.031,.212,dist));
-  let chip: f32 = exp(-dist*32.) + .68*exp(-abs(dist - .046)*92.);
-  let age: f32 = p - .093 - .69*seed;
-  let damage: f32 = step(0.,age)*(chip + star)*(.69 + 1.31*exp(-abs(age)*63.));
-  var ice: f32 = 0.;
+  let p = uFrame.fall;
+  let hits = uFrame.iceStrikes;
+  let scale = vec2f(aspect,1.);
+  let point = q-hits[3].xy*scale;
+  let r = length(point);
+  let angle = atan2(point.y,point.x);
+  let age = p-hits[3].z;
+  let blast = smoothstep(0.,.084,age);
+  let width = 2.6/uFrame.size.y;
+  var ice = 0.;
   for(var i=0; i<3; i++){
-    let k: f32 = f32(i);
-    var path: vec2f = vec2f(q.x + .16*q.y + uFrame.time*(4.2 + 1.72*k),q.y + .21*q.x);
+    let k = f32(i);
+    var path = vec2f(q.x + .16*q.y + uFrame.time*(4.2 + 1.72*k),q.y + .21*q.x);
     path *= vec2f(1.9,66.)*(1. + .61*k);
-    let ray: vec2f = fract(path) - vec2f(.5);
+    let ray = fract(path) - vec2f(.5);
     ice += step(.924,hash(floor(path)))*exp(-abs(ray.x)*6. - abs(ray.y)*12.);
+    // Three incoming pellets travel with the spray and stop at the glass.
+    let delta = q-hits[i].xy*scale;
+    let t = p-hits[i].z;
+    if(t<0. && t>-.018){
+      let travel = delta+vec2f(89.,-18.)*t;
+      ice += 2.8*exp(-abs(travel.x)*11.-abs(travel.y+.21*travel.x)*152.);
+    }
+    if(t>=0. && length(delta)<.27){
+      let dist = length(delta);
+      let ring = abs(dist-.017-.003*sin(atan2(delta.y,delta.x)*7.));
+      let rays = abs(sin(atan2(delta.y,delta.x)*(4.+k)+k+dist*9.))*dist;
+      let span = (.098+.065*k)*smoothstep(0.,.012,t);
+      let chip = exp(-dist*97.)+.61*exp(-ring*314.);
+      let cracks = (1.-smoothstep(0.,width*3.,rays))*(1.-smoothstep(.0,span+.001,dist));
+      scene += vec3f(.62,.86,1.)*(chip+cracks)*(.76+1.5*exp(-t*88.))*(1.-blast);
+    }
   }
-  let hole: f32 = smoothstep(0.,.04,blast)*(1. - smoothstep(.0,.092,r - blast*(1.45 + .17*sin(7.*angle) + 5.*zig)));
-  scene += vec3f(.58,.836,1.)*(.26 + uFrame.incident.z)*ice;
-  scene += vec3f(.72,.88,1.)*(.73 + uFrame.incident.z)*(crack + .54*damage)*(1. - hole);
+  scene += vec3f(.65,.824,1.)*(.32+uFrame.incident.z)*ice;
+  let spread = p-hits[2].z;
+  if(spread<0.){return scene;}
+  let jag = noise(vec3f(q*41.,1.))-.5+2.4*(noise(vec3f(q*13.,3.))-.5);
+  let theta = angle+.031*jag+.087*sin(angle*3.+.8);
+  let sector = floor(theta*2.07+.5);
+  let seed = hash(vec2f(sector,3.));
+  let radial = abs(fract(theta*2.07+.5)-.5)*r;
+  let reach = (.32+1.34*seed)*smoothstep(0.,.055+.147*seed,spread);
+  let spokes = (1.-smoothstep(.0,width*1.91,radial))*(1.-smoothstep(.7*reach,reach+.001,r));
+  let ring = abs(fract(r*(4.1+seed)+.18*sin(angle*6.)+.057*jag)-.5);
+  let web = (1.-smoothstep(.0,width*6.,ring))*exp(-r*2.8)*smoothstep(.03,.24,reach-r);
+  let bridges = splitPane(point,(hits[0].xy-hits[2].xy)*scale,spread,jag,width)
+    +splitPane(point,(hits[1].xy-hits[2].xy)*scale,spread-.022,jag,width);
+  let lip = r-blast*(1.31+.24*seed+.093*sin(7.*angle)+.041*jag);
+  let hole = smoothstep(.0,.03,blast)*(1.-smoothstep(-width,.013+.19*blast,lip));
+  let crack = (spokes+.65*web+.74*bridges)*exp(-.92*r);
+  let glint = .47+.32*seed+uFrame.incident.z+.44*uFrame.incident.y;
+  scene += vec3f(.69,.875,1.)*glint*crack*(1.-hole);
   if(blast>0.){
-    let channel: vec2f = vec2f(point.x,point.y - .245*point.x);
-    let spray: vec3f = vec3f(channel*vec2f(1.7,6.8) + vec2f(9.*uFrame.time,0.),uFrame.time*1.62);
-    let gas: f32 = fbm(spray);
-    let mist: f32 = fbm(spray*2.76 + vec3f(gas*2.63));
-    let trail: f32 = exp(-abs(channel.y)*1.41)*smoothstep(-.063,.81,blast);
-    let fog: vec3f = vec3f(.45,.736,.958)*(.14 + .78*mist + .54*gas + uFrame.incident.z);
-    scene = mix(scene,fog,sat((.66*hole + trail + .49*smoothstep(.8,.978,p))*gas*1.89));
-    scene += vec3f(.75,.895,1.)*ice*(.58 + .84*mist)*blast;
-    // Airborne shards pass closer than the fractured outer pane.
-    let squall: f32 = noise(vec3f(channel*vec2f(.83,17.) + vec2f(16.*uFrame.time,1.8*uFrame.time),uFrame.time));
-    scene += blast*vec3f(.147,.229,.311)*squall*(.46 + gas);
-    scene = mix(scene,vec3f(.87,.952,1.)*(.53 + .42*gas),smoothstep(.918,1.,p));
+    let channel = vec2f(point.x,point.y-.245*point.x);
+    let spray = vec3f(channel*vec2f(1.7,6.8)+vec2f(9.*uFrame.time,0.),uFrame.time*1.62);
+    let gas = fbm(spray);
+    let mist = fbm(spray*2.76+vec3f(gas*2.63));
+    let front = smoothstep(.0,.64,age*51.-r+.51*(gas-.5))*smoothstep(0.,.012,age);
+    let trail = exp(-abs(channel.y)*1.91)*front;
+    let fog = vec3f(.43,.703,.978)*(.16+.78*mist+.54*gas+uFrame.incident.z);
+    scene = mix(scene,fog,sat((.51*hole+trail+.55*smoothstep(.8,.978,p))*gas*1.89));
+    let edge = exp(-abs(lip)*104.)*(1.-blast)*smoothstep(.0,.04,blast);
+    scene += vec3f(.75,.895,1.)*(ice*(.58+.84*mist)*front+edge);
+    scene = mix(scene,vec3f(.87,.952,1.)*(.53+.42*gas),smoothstep(.918,1.,p));
   }
   return scene;
 }
@@ -185,21 +248,32 @@ fn windowLight(in_scene: vec3f, uv: vec2f) -> vec3f {
     var bent: vec3f = textureSampleLevel(sceneColor,clamped,uv + arc,0.).rgb;
     bent.r = textureSampleLevel(sceneColor,clamped,uv + 1.25*arc,0.).r;
     scene = mix(scene,bent,stress);
-    scene += vec3f(.41,.52,.68)*uFrame.incident.y*stress*.18;
+    // Narrow, separating laminations under the two yielding supports.
+    let crown = length((screen-vec2f(.25,1.))*vec2f(.63,1.));
+    let port = length((screen+vec2f(1.,0.))*vec2f(1.,.54));
+    let fold = min(crown+.083*(1.-smoothstep(.32,.38,uFrame.fall)),
+      port+.29*(1.-smoothstep(.64,.67,uFrame.fall)));
+    let strain = smoothstep(.32,.66,uFrame.fall);
+    let lip = fold+.018*noise(vec3f(q*29.,4.))+.007*scratch;
+    let fringe = exp(-abs(lip-.19-.096*strain)*135.)+.41*exp(-abs(lip-.166-.098*strain)*214.);
+    scene += vec3f(.41,.52,.68)*fringe*strain*(.052+uFrame.incident.z);
+    scene += vec3f(.23,.089,.035)*uFrame.incident.y*stress*smoothstep(.55,1.,rim);
     return scene*(1. - smoothstep(.974,.981,uFrame.fall));
   }
   if(uFrame.nearID==0){
     let heat: f32 = load*.17 + .83*uFrame.fall;
-    let steam: vec3f = vec3f(q*5.6,uFrame.time*2.1);
+    let soft = smoothstep(.33,.85,uFrame.fall);
+    let steam: vec3f = vec3f(q*5.6,uFrame.time*.55);
     let eddy: f32 = fbm(steam);
     let curl: f32 = fbm(steam*1.77 + vec3f(eddy*3.));
-    let warp: vec2f = (vec2f(eddy,curl) - vec2f(.5))*heat*(.025 + .14*rim);
+    let front = smoothstep(.86,.99,rim+.15*(eddy-.5)+soft*.35);
+    let warp = (vec2f(eddy,curl)-vec2f(.5))*heat*(.009+.14*front);
     var glass: vec3f = textureSampleLevel(sceneColor,clamped,uv + warp,0.).rgb;
     glass.b = textureSampleLevel(sceneColor,clamped,uv + 1.48*warp,0.).b;
     let hot: f32 = heat*(.28 + rim*.71 + .32*eddy);
-    let seam: vec3f = vec3f(1.,.28,.049)*exp(-78.*abs(curl - .62))*smoothstep(.4,1.,hot);
-    scene = mix(scene,glass,load) + seam + .26*pow(hot,4.)*vec3f(1.31,.846,.29);
-    return mix(scene,vec3f(1.),smoothstep(.773,.986,uFrame.fall));
+    let seam = vec3f(1.,.28,.049)*exp(-78.*abs(curl-.62))*smoothstep(.4,1.,hot)*front;
+    scene = mix(scene,glass,load)+seam+.26*pow(hot,4.)*vec3f(1.31,.846,.29);
+    return mix(scene,vec3f(1.),smoothstep(.82,.992,uFrame.fall+.065*front));
   }
   if(uFrame.nearID==6){
     // Short lateral smear at the two structural breaks.

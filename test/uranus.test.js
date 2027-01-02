@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight,bodies,cross,dot,height,len,norm,sub,uranusAxes,uranusSite} from '../src/flight.js'
+import {cabinLevels} from '../src/acoustics.js'
+import {failure,powerLoss} from '../src/failure.js'
 
 const uranus=bodies[7]
 const [east,pole,prime]=uranusAxes
@@ -105,5 +107,64 @@ test('A powerless plunge tracks pressure depth and three diffuse flashes at 30, 
     assert.ok(Math.abs(f.depth-230.58)<1e-5)
     if(end)assert.ok(len(sub(end,f.pos))<.001)
     end=f.pos
+  }
+})
+
+test('The vertical gap leads into a sunlit cap even with a moving sky',()=>{
+  const f=Flight.uranusApproach().startClock()
+  advance(f,10)
+  assert.ok(Math.abs(dot(pole,f.right))>.98)
+  assert.ok(Math.abs(dot(pole,f.up))<.06)
+  advance(f,26)
+  const side=Flight.uranusApproach().startClock()
+  advance(side,36)
+  side.look(.94,-.18)
+  advance(f,5)
+  advance(side,5)
+  const light=norm(sub(f.world[0].pos,f.pos))
+  const z=dot(light,f.forward)
+  assert.ok(z>.8)
+  // Inside the upper right quadrant at the default vertical field of view.
+  assert.ok(dot(light,f.up)>0&&dot(light,f.up)<.54*z)
+  assert.ok(dot(light,f.right)>0&&dot(light,f.right)<.86*z)
+  assert.ok(dot(f.normal,pole)>.92)
+  assert.ok(dot(f.forward,side.forward)<.9)
+  advance(f,4)
+  advance(side,4)
+  assert.ok(len(sub(f.pos,side.pos))<1e-6)
+  assert.equal(f.phase,'fall')
+  const escape=Flight.uranusApproach()
+  advance(escape,37)
+  escape.step(1/60,{brake:true,lift:1})
+  assert.equal(escape.phase,'free')
+  assert.equal(escape.polarGlide,false)
+})
+
+test('Thermal loss precedes the quiet interval and the three structural failures',()=>{
+  for(const hz of [30,60,120,144]){
+    const f=Flight.uranusApproach().startClock()
+    advance(f,42,hz)
+    assert.equal(f.temperature,22)
+    const moments=[]
+    let cut,previous=f.temperature
+    while(f.phase!=='dead'&&f.time<56){
+      f.step(1/hz)
+      if(f.phase!=='fall')continue
+      assert.ok(f.temperature<=previous&&previous-f.temperature<.6)
+      previous=f.temperature
+      if(powerLoss(f)===1){
+        cut??=f.elapsed
+        assert.deepEqual(cabinLevels(f),{burn:0,fan:0,circuits:0,loss:1})
+        assert.ok(f.recording.temperature<=-92)
+      }
+      if(failure(f).index===moments.length)moments.push(f.elapsed)
+    }
+    assert.equal(f.phase,'dead')
+    assert.equal(moments.length,4)
+    assert.ok(moments[0]<cut&&cut>7&&cut<7.1)
+    assert.ok(moments[1]-cut>2.8)
+    assert.ok(moments[2]-moments[1]>1.1)
+    assert.ok(moments[3]-moments[2]>.9)
+    assert.equal(f.temperature,-182)
   }
 })

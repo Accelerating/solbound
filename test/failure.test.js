@@ -61,7 +61,7 @@ test('Individual structural failures trigger once each, in order, at 30 and 120 
       const stages=new Set(),events=new Set()
       for(let i=0;i<hz*21&&!f.locked;i++)f.step(1/hz)
       assert.equal(f.phase,'fall')
-      for(let i=0;i<hz*14&&f.phase==='fall';i++){
+      for(let i=0;i<hz*(f.body.id===5?19:14)&&f.phase==='fall';i++){
         const {progress,index,state,shock}=failure(f)
         assert.ok(progress>=0&&progress<=1&&shock>=0&&shock<=1)
         if(index>=0)events.add(index)

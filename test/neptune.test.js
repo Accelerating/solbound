@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {failure,iceStrikes} from '../src/failure.js'
 import {Flight,bodies,cloudFront,dot,height,len,neptuneAxes,neptunePole,neptuneSite,sub} from '../src/flight.js'
 
 const neptune=bodies[8]
@@ -93,5 +94,51 @@ test('Unpowered crosswind, cloud depth and storm events agree at 30, 60 and 120 
     assert.ok(drift>6&&drift<7)
     if(finalPosition)assert.ok(len(sub(finalPosition,f.pos))<.001)
     finalPosition=f.pos
+  }
+})
+
+test('The guided descent frames the dark basin to port and the northern jet to starboard',()=>{
+  const f=Flight.neptuneApproach().startClock()
+  advance(f,26)
+  const [east,north,spot]=neptuneAxes
+  const radius=n=>{
+    const x=dot(n,east)*neptune.r/6500
+    return Math.hypot(x,dot(n,north)*neptune.r/3300+.073*x+.052*Math.sin(3*x))
+  }
+  assert.ok(dot(f.normal,spot)>.96)
+  assert.ok(radius(f.normal)<.91)
+  assert.ok(dot(f.forward,f.normal)<-.31)
+  assert.ok(dot(f.right,north)>.89)
+  advance(f,4)
+  assert.ok(radius(f.normal)>.93&&radius(f.normal)<.975)
+  assert.ok(dot(f.forward,east)<-.92)
+  assert.ok(dot(f.right,north)>.95)
+})
+
+test('Three starboard strikes fracture the pane before it opens and the recorder cuts out',()=>{
+  const hits=iceStrikes.slice(0,3)
+  assert.ok(hits.every(([x,y])=>x>.4&&x<.9&&Math.abs(y)<.5))
+  assert.equal(new Set(hits.map(([x,y])=>[x,y].join())).size,3)
+  assert.deepEqual(iceStrikes[3].slice(0,2),hits[2].slice(0,2))
+  for(const hz of [30,60,120,144]){
+    const f=Flight.neptuneApproach().startClock()
+    advance(f,33,hz)
+    const times=[]
+    let cut
+    while(f.phase==='fall'&&f.time<46){
+      const {index,shock}=failure(f)
+      if(index===times.length){
+        assert.ok(shock>.7)
+        times.push(f.elapsed)
+      }
+      if(f.recording)cut??=f.elapsed
+      f.step(1/hz)
+    }
+    assert.equal(times.length,4)
+    for(const [i,expected] of [1.55,3.5532,6.1614,8.9838].entries()){
+      assert.ok(Math.abs(times[i]-expected)<1/hz+.001)
+    }
+    assert.ok(cut-times[3]>1&&cut-times[3]<1.08)
+    assert.equal(f.phase,'dead')
   }
 })

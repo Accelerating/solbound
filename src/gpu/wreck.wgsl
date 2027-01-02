@@ -1,4 +1,4 @@
-// One box per instance. Groups of ribs, skin, frame members and engine
+// Groups of ribs, skin, frame members and engine
 // segments share a rigid transform until their individual joints part.
 fn rand(x: f32) -> f32 {
   return fract(sin(x*3.31 + .41)*2319.23);
@@ -89,63 +89,68 @@ fn bus(part: i32, v: vec3f, wing: bool) -> vec3f {
 
 fn serviceModule(i: i32, p: f32, v: vec3f) -> vec3f {
   let wing: bool = i<64;
-  let age: f32 = (p - (select(.472,.18,wing)))*12.6;
-  if(age<0.){
-    return vec3f(0.,0.,-1.);
-  }
-  var t: f32 = age;
+  let t = (p-select(uFrame.joints.y,uFrame.joints.x,wing))*12.6;
   var q: vec3f;
   if(i<128){
     q = bus(i%64,v,wing);
+  }else if(i<156){
+    // Alternating outer shells and copper conduits on the exposed spine.
+    let pipe = i>=144;
+    let theta = select(f32(i-128)*.392699,f32(i-144)*.523599,pipe);
+    let radius = select(1.29,1.46,pipe);
+    let size = select(vec3f(.28,.097,2.32),vec3f(.072,.069,2.5),pipe);
+    q = size*v+vec3f(0.,radius,.48);
+    q = vec3f(turn(theta)*q.xy,q.z);
+    kind = select(select(1.,2.,i%4==0),5.,pipe);
+  }else if(i<172){
+    // Broken rim of the docking collar. Tabs bend out individually.
+    let bend = smoothstep(.0,.48,t)*seed;
+    q = vec3f(.26,.14,.26)*v+vec3f(0.,1.35+.24*bend,-1.86-.37*bend);
+    q = vec3f(turn(f32(i-156)*.392699)*q.xy,q.z);
+    kind = 2.;
+  }else if(i<177){
+    let spar = .64+1.03*seed;
+    q = v*vec3f(spar,.092,.13)+vec3f(-1.08-spar,0.,f32(i-174)*.79);
+    q.y += (.5-seed)*.26*q.x;
+    kind = 5.;
+  }else if(i<193){
+    // Fractured locking pins and the inner liner behind the open collar.
+    q = v*vec3f(.097,.087,.34)+vec3f(0.,1.12,-1.83-.23*seed);
+    q = vec3f(turn(f32(i-177)*.392699)*q.xy,q.z);
+    kind = 5.;
   }else{
-    if(i<144){
-      var a: f32 = f32(i - 128)*.392699;
-      q = v*vec3f(.31,.097,2.32) + vec3f(0.,1.29,.48);
-      let parts4 = turn(a)*q.xy;
-      q.x = parts4.x;
-      q.y = parts4.y;
-      kind = select(1.,2.,i%4==0);
-    }else{
-      if(i<156){
-        q = v*vec3f(.08,.074,2.5) + vec3f(0.,1.46,.45);
-        let parts5 = turn(f32(i - 144)*.523599)*q.xy;
-        q.x = parts5.x;
-        q.y = parts5.y;
-        kind = 5.;
-      }else{
-        if(i<167){
-          var a: f32 = f32(i - 156)*.5712;
-          q = v*vec3f(.53,.136,.18) + vec3f(0.,1.4,-1.86);
-          let parts6 = turn(a)*q.xy;
-          q.x = parts6.x;
-          q.y = parts6.y;
-          kind = 2.;
-        }else{
-          q = v*vec3f(1.84,.13,.29) + vec3f(-2.71,.0,f32(i - 169)*.79);
-          kind = 5.;
-        }
-      }
-    }
+    // The hot nozzle and the remaining starboard beacon scatter light
+    // through the fog even after the pressure hull loses contrast.
+    q = select(vec3f(1.86,0.,-1.89),vec3f(6.21,.14,.2),i==194);
+    kind = select(9.,10.,i==194);
   }
-  let loose: f32 = max(0.,t - (select(2.46,1.16,wing)) - seed*4.);
-  if(loose>0.){
-    let parts7 = turn(loose*seed)*q.xz;
-    q.x = parts7.x;
-    q.z = parts7.y;
-    q += vec3f(seed - .5,rand(seed) - .5,rand(seed*27.) - .36)*loose*2.1;
+  // Only the port array and the broken spar shed panels. Preserve the
+  // rigid relationship between the hull, its surviving engine and beacon.
+  if(wing || (i>=172 && i<177)){
+    let loose = max(0.,t-select(2.46,1.16,wing)-seed*2.);
+    q = vec3f(turn(loose*seed)*q.xz,q.y).xzy;
+    q += vec3f(seed-.5,rand(seed)-.5,rand(seed*27.)-.36)*loose*2.1;
   }
-  let parts8 = turn(.61 + t*(select(.47,1.83,wing)))*q.yz;
-  q.y = parts8.x;
-  q.z = parts8.y;
-  let parts9 = turn(select(-.82 + t*.25,-.94 - t*1.13,wing))*q.xz;
-  q.x = parts9.x;
-  q.z = parts9.y;
-  let parts10 = turn(select(1.02 - .37*t,.72*t - .38,wing))*q.xy;
-  q.x = parts10.x;
-  q.y = parts10.y;
-  // Angular separation grows with differential velocity. Both groups
-  // recede in perspective instead of shrinking their geometry.
-  return q + (select(vec3f(6.9 - 3.22*t,-2.75 + 1.48*t,4.8 + 1.39*t + .51*t*t),vec3f(-11. + 7.52*t,2.7 - 2.71*t,5.3 + 1.35*t),wing));
+  q = vec3f(q.x,turn(.41+t*select(.69,1.83,wing))*q.yz);
+  q = vec3f(turn(select(-.82+t*.44,-.94-t*1.13,wing))*q.xz,q.y).xzy;
+  q = vec3f(turn(select(1.02-.57*t,.72*t-.38,wing))*q.xy,q.z);
+  let port = vec3f(-12.+7.6*t,2.7-2.71*t,6.3+2.75*t);
+  return q+select(uFrame.hull,port,wing);
+}
+
+// Eight sectors, each a cap triangle, two wall triangles and a base.
+// Ceramic spalls have a ragged perimeter and a thin broken cross section.
+// Molten beads use the same topology with a rounded, tapering neck.
+fn spall(bead: bool) -> vec3f {
+  let corner = array<i32,12>(0,1,2, 1,2,3, 2,4,3, 3,4,5)[vertexId%12];
+  if(corner==0){return vec3f(0.,0.,-1.);}
+  if(corner==5){return vec3f(.0,.0,1.);}
+  let sector = (vertexId/12+1-corner%2)%8;
+  let t = f32(sector)*.78539816;
+  let upper = corner>=3;
+  let bevel = select(1.,.82,upper);
+  let radius = select(bevel*(.55+.64*rand(f32(sector)+seed*17.)),.86,bead);
+  return vec3f(vec2f(cos(t),sin(t))*radius,select(-.5,.5,upper));
 }
 
 fn project() {
@@ -156,11 +161,19 @@ fn project() {
   let b: f32 = rand(k + 88.7);
   var c: f32 = rand(k + 244.7);
   let p: f32 = uFrame.event.x;
-  local = cube();
+  if(uFrame.body==0){
+    local = spall(i%3!=0);
+  }else if(uFrame.body==5){
+    local = spall(i<4);
+  }else if(uFrame.body==8){
+    local = spall(false);
+  }else{
+    local = cube();
+  }
   var q: vec3f = local;
   kind = 0.;
-  if((uFrame.body==6 && i<172)){
-    if((i>=64 && p<.472)){
+  if((uFrame.body==6 && i<195)){
+    if((i>=64 && p<uFrame.joints.y)){
       clipPosition = vec4f(0.,0.,-3.,1.);
       return;
     }
@@ -170,37 +183,53 @@ fn project() {
     var extent: vec3f = vec3f(.025,.018,.012);
     var t: f32 = 0.;
     if(uFrame.body==5){
-      t = (p - .964 - .004*a)*61.;
-      let angle: f32 = b*6.283185;
-      let direction: vec2f = vec2f(cos(angle),sin(angle));
-      origin = vec3f(direction*(1.64 - t*(1.29 + .87*seed)),1.43 - 1.48*t*c);
-      extent = vec3f(.014 + .156*seed*seed,.006 + .023*a,.012);
-      kind = select(2.,6.,i%11==0);
+      // A few fasteners leave the sill before the final collapse.
+      if(i<9){
+        t = (p-.868)*11.-.17*c;
+        origin = vec3f((.5-.24*t+.09*(b-.5))*uFrame.aspect,-.79+t*(1.11+.36*b)-.49*t*t,1.-.76*t);
+        extent = select(vec3f(.027,.008,.003),vec3f(.012,.012,.018),i<4);
+      }else{
+        t = (p-.966-.004*a)*63.;
+        let theta = b*6.283185;
+        let dir = vec2f(cos(theta),sin(theta));
+        let lip = dir*vec2f(uFrame.aspect,1.)/max(abs(dir.x),abs(dir.y));
+        origin = vec3f(lip*(1.1-t*(1.12+.62*seed)),1.14-t*(.34+.94*c));
+        extent = vec3f(.014+.148*seed*seed,.006+.033*a,.005+.009*b);
+      }
+      kind = 2.;
     }else{
       if(uFrame.body==6){
-        let start: f32 = select(.472,.18,i%2==0);
-        t = (p - start)*12.6 - 1.31*c;
+        let start: f32 = select(uFrame.joints.y,uFrame.joints.x,i%2==0);
+        t = (p - start)*12.6 - .52*c;
         let side: f32 = select(1.,-1.,i%2==0);
         origin = vec3f(side*(3.69 - t*(3.5 + 5.*a)),1.3 - 2.6*b + 2.4*t*(seed - .51),2.7 + t*(seed*6. - 1.));
         kind = select(1.,6.,i%4<2);
         extent = select(vec3f(.054,.034,.017)*(.47 + seed*1.83),vec3f(.069,.005,.004),kind==6.);
       }else{
         if(uFrame.body==0){
-          t = fract(p*(2.7 + 2.1*a) + c);
-          let angle: f32 = b*6.283185;
-          origin = vec3f(vec2f(cos(angle),sin(angle))*(1.53 - .87*t),.92 + 2.*t);
-          let radius: f32 = (.004 + .074*pow(seed,5.))*smoothstep(.01,.17,t)*(1. - smoothstep(.51,.88,t));
-          extent = radius*vec3f(1.64,.75,.42);
-          kind = select(7.,1.,i%4==0);
-          if(c>p*1.42){
+          let bead = i%3!=0;
+          let start = select(.12,.38,bead)+c*select(.57,.37,bead);
+          t = (p-start)/(.09+.096*a);
+          let side = select(-1.,1.,i%2==0);
+          let lip = select(vec2f(side*.62,1.),vec2f(-1.,.28),i%5==0);
+          let source = (lip+.12*vec2f(a-.5,b-.5))*vec2f(uFrame.aspect,1.);
+          origin = vec3f(source*(1.-t*(.17+.18*seed))+vec2f(.38*(b-.5),-.16)*t,1.04+.56*t*t);
+          let radius = (.003+.038*pow(seed,4.))*smoothstep(.0,.1,t)*(1.-smoothstep(.58,.99,t));
+          extent = radius*select(vec3f(1.54,.79,.19),vec3f(.63,.63,1.31-.65*t),bead);
+          kind = select(1.,7.,bead);
+          if(t>=1.){
             t = -1.;
           }
         }else{
           if(uFrame.body==8){
-            t = (p - .704)*6.3 - .71*c;
-            origin = vec3f(1.68 - .51*a - t*(1.24 + 2.14*b),.28 + .49*(c - .5) + t*(a - .62)*2.6,1.19 - t*(.34 + seed));
-            extent = vec3f(.009 + .064*seed*seed,.007 + .03*a,.003);
-            kind = select(8.,2.,i%9==0);
+            let hit = uFrame.iceStrikes[3];
+            let centre = hit.xy*vec2f(uFrame.aspect,1.);
+            let delta = vec2f(cos(6.283185*a),sin(6.283185*a))*.55*c;
+            t = (p-hit.z)*9.7-.35*c;
+            let speed = vec3f(-1.76-2.23*b,(a-.65)*1.67,-.31-.48*seed);
+            origin = vec3f(centre+delta,1.)+speed*t;
+            extent = vec3f(.008+.054*seed*seed,.005+.024*a,.0026);
+            kind = select(8.,2.,i%17==0);
           }
         }
       }
@@ -223,6 +252,13 @@ fn project() {
   }
   if(uFrame.body==6){
     q = uFrame.capsule*q;
+    if(kind>=9.){
+      // Camera-facing light volumes share the moving nozzle and wing tip.
+      q += vec3f(local.xy*select(1.39,.79,kind==10.),0.);
+    }
+    world = q;
+    clipPosition = vec4f(q.xy/uFrame.lens,q.z-.42,q.z);
+    return;
   }
   world = q;
   clipPosition = vec4f(q.x/uFrame.aspect,q.y,q.z - .42,q.z);
@@ -235,7 +271,7 @@ fn shade() {
   if(dot(v,n)<0.){
     n = -n;
   }
-  let light: vec3f = normalize(vec3f(-.65,.49,.39));
+  let light = normalize(select(vec3f(-.65,.49,.39),uFrame.lamp,uFrame.body==6));
   let sun: f32 = max(.0,dot(n,light));
   let fresnel: f32 = pow(1. - abs(dot(n,v)),2.);
   let specular: f32 = pow(max(0.,dot(reflect(-v,n),light)),15.);
@@ -263,28 +299,60 @@ fn shade() {
     c = vec3f(1.25,.608,.23);
   }
   if(uFrame.body==6){
-    c += vec3f(.46,.54,.62)*uFrame.event.w + paint*vec3f(.223,.181,.132);
-    c = mix(c,vec3f(.378,.268,.157),smoothstep(13.,55.,world.z)*.78);
+    let p = uFrame.event.x;
+    let uv = vec2f(.5)+.5*world.xy/(world.z*uFrame.lens);
+    let scene = textureSampleLevel(sceneColor,clamped,uv,0.).rgb;
+    let air = select(scene,film(scene),uFrame.hdrScene!=0);
+    // A rising bank crosses the lower hull first, then the second deck
+    // overtakes the capsule. Work in the release frame even during free look.
+    let delta = world*uFrame.capsule;
+    let edge = .034*delta.y+.019*delta.x+.08*sin(delta.z*.38+delta.x*.74);
+    let bank = smoothstep(.28,.54,p-.35*edge);
+    let mist = smoothstep(9.,29.,uFrame.depthKm);
+    let veil = (1.-bank*.86)*(1.-smoothstep(.41,.56,p))*(1.-.46*mist);
+    c += paint*(.12+.13*air)+vec3f(.68,.45,.28)*uFrame.event.w;
+    c = mix(air,c,veil);
+    if(p>=.56 && kind<9.){discard;}
+    if(kind==3. || kind>=9.){
+      let r = length(local.xy);
+      let ember = (1.-smoothstep(.53,.71,p))*(.79+.21*sin(uFrame.clock*13.))*(1.-.31*bank);
+      if(kind==3.){
+        c += vec3f(1.,.45,.11)*ember*exp(-11.*abs(r-.68));
+      }else{
+        if(r>=1.){discard;}
+        let blink = .34+.66*pow(.5+.5*cos(9.*uFrame.clock),6.);
+        let beacon = blink*(1.-smoothstep(.79,.866,p))*(1.-.16*mist);
+        let flux = select(vec3f(1.,.34,.061)*ember,vec3f(1.,.089,.026)*beacon,kind==10.);
+        let halo = exp(-r*r*5.)*.45+exp(-r*r*65.)*2.6;
+        pixel = vec4f(flux*halo,0.);
+        return;
+      }
+    }
   }
   if(uFrame.body==0){
-    c = mix(c,vec3f(1.,.43,.014),.16 + seed*.47);
+    let uv = .5+.5*world.xy/(world.z*vec2f(uFrame.aspect,1.));
+    let reflected = textureSampleLevel(sceneColor,clamped,uv+n.xy*.055,0.).rgb;
+    c = vec3f(.13,.048,.023)*(.4+sun)+reflected*.18+vec3f(.85,.19,.012)*smoothstep(.68,1.,length(local.xy));
     if(kind==7.){
-      let r: f32 = length(local.xy);
-      if(r>.94){
-        discard;
-      }
-      c = vec3f(1.41,.38 + .78*r,.01 + .64*pow(r,4.)) + vec3f(.74)*specular;
+      c = vec3f(1.,.31+.32*seed,.025)+reflected*(.21+.64*fresnel)+vec3f(.78)*specular;
     }
     c = mix(c,vec3f(1.),smoothstep(.76,.93,uFrame.event.x));
   }
   if(uFrame.body==8){
-    if((kind==8. && local.x + local.y*.72>.49)){
-      discard;
+    if(kind==8.){
+      let uv = .5+.5*world.xy/(world.z*vec2f(uFrame.aspect,1.));
+      let glass = textureSampleLevel(sceneColor,clamped,uv+.036*n.xy,0.).rgb;
+      let glitter = .32*smoothstep(.62,.93,length(local.xy))+.73*specular+.47*fresnel+uFrame.event.w;
+      c = glass*.68+vec3f(.59,.816,1.)*(.19+glitter);
+      let alpha = .54+.46*min(1.,glitter);
+      pixel = vec4f(c*alpha,alpha);
+      return;
     }
-    c = mix(c,vec3f(.41,.74,1.)*(.36 + fresnel + uFrame.event.w),.72) + vec3f(.6*seam);
   }
   if(uFrame.body==5){
-    c += vec3f(.451,.562,.82)*(seam*.64 + .21)*uFrame.event.z;
+    let rim = smoothstep(.72,1.,length(local.xy));
+    c = c*vec3f(.27,.19,.16)+vec3f(1.,.48,.21)*(.16*rim+.39*specular+.07*fresnel)*(.21+uFrame.event.z);
+    c *= 1.-smoothstep(.977,.984,uFrame.event.x);
   }
   pixel = vec4f(c,1.);
 }

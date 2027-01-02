@@ -130,15 +130,21 @@ export function height(pos,b){
 const ringRadial=turn(saturnAxes[2],saturnEast,1.02)
 const ringAlong=cross(saturnNorth,ringRadial)
 const ringCrossing=15,ringExit=29
+// At the southern end of the arc the B ring hangs over the equator.
+// Ease into a glancing pass, then carry the remaining momentum into the fall.
+const skimSink=2.5,skimSpeed=17
+const saturnDepth=t=>skimSink*t+1.37*Math.max(0,t-3.6)**2
 export function ringPosition(pos,world=bodies){
   const delta=sub(pos,world[6].pos)
   return saturnAxes.map(axis=>dot(axis,delta))
 }
-const plungeDuration=12.6
+const plungeDuration=body=>body.id===5?18:12.6
+const skimDuration=23,skimDistance=16800
 const plungeDepth=t=>t*(12+.5*t)
 // Flash phase is shared by the volume lighting, hull vibration and audio.
+const jovianPeaks=[.55,.87,1,.73,.6,.23]
 const strikesByPlanet={
-  5:[1.65,4.12,6.73,9.36,11.55],
+  5:[1.85,4.96,7.42,8.38,10.72,13.28],
   6:[2.47,5.83,8.09,10.1,11.86],
   7:[3.1,7.48,10.88],
   8:[2.18,5.42,8.66,11.18]
@@ -452,11 +458,12 @@ export class Flight {
     return 1-this.overload*(this.body.id===8?.52:.41)
   }
   get temperature(){
-    return this.body.id===7&&this.fallProgress>0?22-204*this.fallProgress:22+this.heat*360
+    if(this.body.id===7)return 22-204*this.fallProgress
+    return 22+this.heat*360
   }
   get fallProgress(){
     if(this.phase==='dead'&&this.body.fatal)return 1
-    return this.phase==='fall'?clamp(this.elapsed/(this.deepAtmosphere?plungeDuration:10)):0
+    return this.phase==='fall'?clamp(this.elapsed/(this.deepAtmosphere?plungeDuration(this.body):this.solarFall.duration)):0
   }
   get discharge(){
     if(this.phase!=='fall'||!this.deepAtmosphere)return [0,0,0]
@@ -464,8 +471,16 @@ export class Flight {
     const index=strikes.findLastIndex(start=>this.elapsed>=start)
     if(index<0)return [0,0,0]
     const age=this.elapsed-strikes[index]
+    if(this.body.id===5){
+      // Short return strokes illuminate the same channel. The last cells
+      // recede before the frame gives way, leaving only the sound of strain.
+      const peak=jovianPeaks[index]
+      const flash=Math.exp(-age*5.8)+.58*Math.exp(-Math.abs(age-.19)*28)
+      return [index+1,plungeDepth(strikes[index]),age<1?peak*Math.min(1,flash):0]
+    }
     const pulse=Math.exp(-age*6)+.42*Math.exp(-Math.abs(age-.16)*25)
-    return [index+1,plungeDepth(strikes[index]),age<1?pulse:0]
+    const depth=this.ringSkim?saturnDepth:plungeDepth
+    return [index+1,depth(strikes[index]),age<1?pulse:0]
   }
   get close(){return this.body===this.target&&this.local}
   get local(){return withinApproach(this.pos,this.body,this.world)}
@@ -539,7 +554,8 @@ export class Flight {
     if(!this.close)return t('route')
     return this.target.fatal?t('dive',{body:this.target.destination}):t(this.aimed?'landAt':'landBelow')
   }
-  setPhase(name){
+  setPhase(name,velocity){
+    if(name==='fall'&&this.body.id===0)this.enterSun(velocity??[0,0,0])
     this.phase=name;this.elapsed=0
     if(this.locked)this.leveling=false
     if(name!=='landed')this.settling=null
@@ -552,6 +568,7 @@ export class Flight {
     if(!this.guided)return
     // Take over along the flight path, even when looking out the side.
     const velocity=this.guideVelocity
+    this.vortexPass=this.polarGlide=this.ringSkim=false
     this.setPhase('free')
     if(velocity&&this.speed>0)this.setCruise(velocity)
   }
@@ -570,7 +587,7 @@ export class Flight {
     this.cancel()
     this.guide(this.body,{vertical:true})
   }
-  guide(target=this.target,{sunset=false,vertical=false}={}){
+  guide(target=this.target,{sunset=false,vertical=false,skim=false}={}){
     if(this.locked)return
     if(this.observing)this.setRate(1)
     target=this.world[target.id]
@@ -587,8 +604,9 @@ export class Flight {
       request={aim,result}
     }
     this.target=target
-    this.stormPass=this.ringPass=this.polarPass=this.solarPass=false
+    this.vortexPass=this.polarGlide=this.ringSkim=this.stormPass=this.ringPass=this.polarPass=this.solarPass=false
     this.sunset=sunset
+    this.solarSkim=skim&&target.id===0&&sunset
     this.resetDrive()
     this.speed=this.power=this.verticalSpeed=0
     this.initialAltitude=this.alt
@@ -654,7 +672,10 @@ export class Flight {
     // past the windows supplies scale as the horizon disappears.
     const remaining=this.deepAtmosphere?h/Math.max(.001,this.initialAltitude)*(1-.2*smooth((p-.23)/.45))*smooth(h/48):
       heightFraction(b,clamp(p/.9))
-    const angle=this.siteAngle*(1-remaining)
+    const glide=this.ringSkim?smooth((p-.52)/.35):0
+    const secondsLeft=this.duration*(1-p)
+    const angle=this.siteAngle*(1-remaining*(1-glide))-glide*skimSpeed*secondsLeft/b.r
+    if(this.ringSkim)h-=(12-skimSink)*secondsLeft*Math.exp(-secondsLeft*.92)
     const n=turn(this.entry,this.landingTrack||this.tangent,angle)
     const along=this.diversion?heading(n,this.tangent,this.right):turn(this.tangent,this.entry,-angle)
     let rho=this.radialHeight(n,h)
@@ -672,13 +693,48 @@ export class Flight {
     let viewPitch=pitch+(1.47-pitch)*flare
     if(this.deepAtmosphere){
       // Skim the crests long enough to see their height against the limb.
-      const skim=(b.id===8?.79:b.id===7?.736:.675)*smooth(this.initialAltitude/800)*(1-smooth((p-.7)/.3))
+      const flareTime=(b.id===5&&!this.verticalLanding) ? .34 : .3
+      const skim=(b.id===8?.79:b.id===7?.736:.675)*smooth(this.initialAltitude/800)*(1-smooth((p-1+flareTime)/flareTime))
       viewPitch=pitch+(.57+skim-pitch)*smooth((p-.23)/.43)
+      if(b.id===5&&!this.verticalLanding){
+        // Hold the opposite bank above the nose, then follow the opening.
+        viewPitch+=.15*smooth((p-.36)/.27)*(1-smooth((p-.61)/.39))
+      }
     }
     let up=turn(along,n,viewPitch)
     if(this.deepAtmosphere)up=turn(up,cross(along,n),this.entryRoll*(1-smooth(p/.23)))
     if(b.id===8)up=turn(up,cross(along,n),-.26*smooth((p-.29)/.4)*(1-smooth((p-.72)/.28)))
-    this.aim(turn(scale(n,-1),along,viewPitch),dt,up)
+    let forward=turn(scale(n,-1),along,viewPitch)
+    if(this.ringSkim){
+      const sky=norm(add(n,scale(saturnNorth,(polarScale**2-1)*dot(n,saturnNorth))))
+      const east=norm(cross(saturnNorth,sky))
+      const bearing=turn(cross(sky,east),east,-.26)
+      const level=smooth((p-.25)/.51)
+      forward=norm(mix(forward,turn(bearing,sky,-.22+.21*glide),level))
+      up=norm(mix(up,sky,level))
+    }
+    if(this.vortexPass){
+      // Look across the northern rim as the jet overtakes the ship.
+      // Leave the flight path and the free-look axes independent.
+      const skim=smooth((p-.38)/.39)
+      const bearing=turn(along,cross(along,n),-.44*skim)
+      const dip=(Math.PI/2-viewPitch)*(1-skim)+(.35-.266*smooth((p-.69)/.31))*skim
+        +.22*smooth(p/.38)*(1-skim)
+      const bank=this.entryRoll*(1-smooth(p/.23))-.1*skim
+      forward=turn(bearing,n,-dip)
+      up=turn(turn(n,bearing,dip),cross(bearing,n),bank)
+    }
+    if(this.polarGlide){
+      // Turn back toward the low-contrast summer collar. The cap stays
+      // fixed under the ship even if the pilot is watching the rings.
+      const east=norm(cross(uranusPole,n))
+      const bearing=turn(cross(n,east),east,-2.49*smooth(p/.93))
+      const elevation=this.initialPitch-Math.PI/2+.47*smooth(p/.55)+.64*smooth((p-.48)/.46)
+      const bank=this.entryRoll+.18*smooth(p/.67)
+      forward=turn(bearing,n,elevation)
+      up=turn(turn(n,bearing,-elevation),cross(bearing,n),bank)
+    }
+    this.aim(forward,dt,up)
   }
   sunsetFrame(){
     this.sunsetSite=this.holdReason=null
@@ -780,6 +836,13 @@ export class Flight {
     f.solarPass=true
     return f
   }
+  static solarDive(assisted=true){
+    const f=Flight.trial(bodies[0],assisted)
+    const inward=scale(f.normal,-1)
+    f.orient(inward,f.up)
+    f.setCruise(scale(inward,2200))
+    return f
+  }
   static stormApproach(assisted=true){
     const f=new Flight(assisted)
     const b=f.target=bodies[5]
@@ -832,12 +895,13 @@ export class Flight {
     const bank=smooth((t-9.5)/13.5)
     const track=smooth((t-12)/11)
     const pitch=.104*smooth(t/9)*(1-track)+targetPitch*track
-    const roll=1.32-1.64*bank
+    const roll=1.53-1.85*bank
     this.orient(turn(scale(n,-1),north,pitch),turn(turn(north,n,pitch),east,roll))
     if(t>=polarTime){
       this.setPhase('free')
       this.refresh()
       this.guide()
+      this.polarGlide=true
     }
   }
   static neptuneApproach(assisted=true){
@@ -882,7 +946,7 @@ export class Flight {
     const u=ringCrossing-t,above=u>=0
     const span=above?ringCrossing:ringExit-ringCrossing
     const far=smooth((Math.abs(u)-3)/(span-3))**4
-    const endHeight=above?b.r*1.24:-b.r*.148
+    const endHeight=above?b.r*1.24:-b.r*.746
     const endRadius=above?approachRadius(b):orbitRadius(b)+saturnEquator-b.r
     const endRadial=Math.sqrt(endRadius**2-endHeight**2)
     const offset=u-(above?span:-span)*far
@@ -902,6 +966,7 @@ export class Flight {
       this.setPhase('free')
       this.refresh()
       this.guide()
+      this.ringSkim=true
     }
   }
   // Turn from the limb down a shallow approach, then pass the last
@@ -969,9 +1034,55 @@ export class Flight {
       this.setPhase('free')
       if(this.stormPass||this.solarPass){
         this.refresh()
-        this.guide(b,{sunset:this.solarPass})
+        const vortex=this.stormPass&&b.id===8
+        this.guide(b,{sunset:this.solarPass,skim:this.solarPass})
+        this.vortexPass=vortex
       }
     }
+  }
+  skimSun(b,p,dt){
+    // Approach the active region along its meridian, perpendicular to the
+    // arch. Carry tangential speed across the photosphere, even in free look.
+    const across=norm(cross(this.entry,[.26844439,.25569959,-.92873857]))
+    const angle=skimDistance*p*p*(2-p)/b.r
+    const n=turn(this.entry,across,angle)
+    const along=turn(across,this.entry,-angle)
+    const height=this.initialAltitude*((1-smooth(p))**2+.22*p*p*(1-p*p))
+    this.pos=add(b.pos,scale(n,b.r+height))
+    const pitch=limb(b,height)-.24+.17*smooth((p-.32)/.25)-.39*smooth((p-.66)/.29)
+    const bank=this.bank*(1-smooth(p/.4))-.12*Math.sin(Math.PI*p)
+    const up=turn(turn(along,n,pitch),cross(along,n),bank)
+    this.aim(turn(scale(n,-1),along,pitch),dt,up)
+    // Differentiate the arc and altitude, including the partial last tick.
+    const rate=skimDistance*p*(4-3*p)/skimDuration
+    const climb=this.initialAltitude*p*(.44*(1-2*p*p)-12*(1-p)*(1-smooth(p)))/skimDuration
+    return add(scale(along,rate*(1+height/b.r)),scale(n,climb))
+  }
+  enterSun(velocity){
+    // Use incoming velocity, not the clipped distance travelled in the last tick.
+    const sink=Math.max(0,-dot(velocity,this.normal))
+    const tangent=add(velocity,scale(this.normal,sink))
+    const lateral=len(tangent)
+    const duration=5+5/(1+sink/850)+3*lateral/(len(velocity)+250)
+    this.solarFall={duration,sink,lateral,along:norm(tangent),entry:this.normal,
+      gravity:len(this.gravity)*this.gravityScale}
+    this.verticalSpeed=-sink
+  }
+  plungeSun(b,p){
+    // Closed form drag keeps the track independent of tick rate. The
+    // incoming radial speed relaxes towards a terminal fall under gravity.
+    const {duration,sink,lateral,along,entry,gravity}=this.solarFall
+    const t=p*duration
+    // Even a boosted interplanetary impact must dissipate its speed
+    // inside the star rather than crossing the centre in one frame.
+    const drag=Math.min(2.6,.08*b.r/Math.max(1,sink,lateral))
+    const coast=-drag*Math.expm1(-t/drag)
+    const terminal=gravity*drag
+    const depth=sink*coast+terminal*(t-coast)
+    this.normal=turn(entry,along,lateral*coast/b.r)
+    this.pos=add(b.pos,scale(this.normal,b.r-depth))
+    this.verticalSpeed=-(sink+(terminal-sink)*coast/drag)
+    this.speed=Math.hypot(this.verticalSpeed,lateral*(1-coast/drag)*(1-depth/b.r))
   }
   descendAtSunset(b,h,p,dt,duration){
     const horizon=limb(b,h)
@@ -1460,7 +1571,7 @@ export class Flight {
       if(this.deepAtmosphere){
         // The reference sphere is the cloud deck. Continue below it in km,
         // independent of frame rate, while the unpowered hull rolls in shear.
-        const seconds=p*plungeDuration
+        const seconds=p*plungeDuration(b)
         this.depth=plungeDepth(seconds)
         this.speed=12+seconds
         this.verticalSpeed=-this.speed
@@ -1472,13 +1583,24 @@ export class Flight {
           this.normal=turn(this.fallPoint,this.fallAlong,drift/b.r)
           this.speed=Math.hypot(this.verticalSpeed,.53+.24*Math.sin(2*seconds))
           const hit=smooth((p-.15)/.19)*(1-smooth((p-.66)/.28))
-          this.rotate(dt*(.21*Math.sin(2.4*t)+.36*hit),dt*.18*Math.cos(1.67*t),
-            dt*(-.13-.22*p+hit*(1.32*Math.sin(t*2.16)-.68)))
+          const gust=this.gust
+          this.rotate(dt*(.13*Math.sin(2.4*t)+.11*hit),dt*(.096*Math.cos(1.67*t)-.034),
+            dt*(-.042-.12*p+hit*(.22+.37*gust)*Math.sin(t*2.16)))
         }else if(b.id===7){
-          this.rotate(dt*.041*Math.sin(t*1.08),-dt*.044,dt*(-.056-.23*p+.067*Math.sin(1.5*t)))
+          const list=smooth((p-.18)/.6)
+          this.rotate(dt*.031*Math.sin(t*1.08),-dt*(.022+.051*list),dt*(.021*Math.sin(1.5*t)-.148*list))
         }else if(b.id===6){
-          const spin=smooth((p-.13)/.22)*(1-.83*smooth((p-.45)/.18))
-          const yaw=dt*.23*spin,pitch=dt*.14*Math.sin(1.7*t),roll=dt*(.07+spin*1.48)
+          if(this.ringSkim){
+            const coast=Math.exp(-seconds/4)
+            this.depth=saturnDepth(seconds)
+            this.normal=turn(this.fallPoint,this.fallAlong,skimSpeed*4*(1-coast)/b.r)
+            this.verticalSpeed=-skimSink-2.74*Math.max(0,seconds-3.6)
+            this.speed=Math.hypot(this.verticalSpeed,skimSpeed*coast)
+          }
+          const spin=smooth((p-.36)/.25)
+          const yaw=dt*(.024*Math.sin(2*t)+.086*spin)
+          const pitch=dt*(.045*Math.sin(1.7*t)-.104*spin)
+          const roll=dt*(.061*Math.sin(t*2.3)+.29*spin)
           if(this.capsule){
             const view=this.view
             Object.assign(this,this.capsule)
@@ -1488,15 +1610,18 @@ export class Flight {
           }
           this.rotate(yaw,pitch,roll)
         }else{
-          // The horizon slowly rolls overhead as the ship drops into the void.
-          this.rotate(dt*.068*Math.sin(t*1.7),dt*.31*Math.sin(t*.62),dt*(.07+.18*p))
+          // The far wall rises into view. Keep the lightning field in
+          // front of a passive pilot while the powerless hull lists.
+          const sway=1-smooth((p-.68)/.23)
+          this.rotate(dt*.045*Math.sin(t*1.31)*sway,
+            dt*(.21*Math.exp(-t*.38)+.047*Math.sin(t*1.34))*sway,
+            dt*(.064+.082*Math.sin(.72*t))*sway)
         }
         this.pos=add(b.pos,scale(this.normal,radiusAt(b,this.normal)-this.depth))
       }else if(this.phase==='fall'){
         this.power=0
-        this.speed+=(b.r*(.025-.022*p)-this.speed)*(1-Math.exp(-dt*2))
-        this.pos=sub(this.pos,scale(this.normal,dt*this.speed))
-        this.rotate(dt*.03*p,dt*.16*p,dt*.44*p)
+        this.plungeSun(b,p)
+        this.rotate(dt*.03*p,-dt*.14*p,dt*.22*p)
       }else this.speed*=Math.exp(-dt*.36)
       if(this.phase==='fall'&&!this.recording)this.recording=recordLoss(this)
       if(p>=1)this.setPhase('dead')
@@ -1534,15 +1659,21 @@ export class Flight {
       this.approachOrbit(t)
     }else if(this.phase==='descent'||this.phase==='launch'){
       const land=this.phase==='descent'
-      const duration=land?(this.sunset?(b.fatal?14:17):this.duration):10
+      const duration=land?(this.solarSkim?skimDuration:this.sunset?(b.fatal?14:17):this.duration):10
       const p=clamp((t-(land&&!this.sunset?0:.6))/duration)
-      const fraction=this.deepAtmosphere?cloudFraction(p,duration,this.initialAltitude):heightFraction(b,p)
+      // Reach the crests earlier without changing arrival time or terminal
+      // speed. Both ends of this time adjustment have zero slope.
+      const deck=land&&b.id===5&&!this.verticalLanding&&!this.sunset?
+        p+.15*Math.sin(Math.PI*p)**2*smooth(this.initialAltitude/1200):
+        this.ringSkim?p+.058*Math.sin(Math.PI*p)**2:p
+      const fraction=this.deepAtmosphere?cloudFraction(deck,duration,this.initialAltitude):heightFraction(b,p)
       // Carry the incoming vertical velocity through the first frame,
       // fading its contribution to zero before the final flare.
       const h=land?(this.initialAltitude-this.entrySink*t*(1-p)**2)*fraction:(orbitRadius(b)-b.r)*smooth(p*p)
       if(land){
         const approachHeight=this.holdReason?Math.max(h,hoverHeight):h
-        if(this.sunset)this.descendAtSunset(b,approachHeight,p,dt,duration)
+        if(this.solarSkim)velocity=this.skimSun(b,p,dt)
+        else if(this.sunset)this.descendAtSunset(b,approachHeight,p,dt,duration)
         else this.descendToSite(b,approachHeight,p,dt)
         if(this.holdReason&&h<=hoverHeight){
           this.notifyGround(this.holdReason)
@@ -1564,7 +1695,7 @@ export class Flight {
       Object.assign(this,freeView)
     }
     if(this.guided){
-      this.guideVelocity=scale(sub(this.pos,prev),1/dt)
+      this.guideVelocity=velocity??scale(sub(this.pos,prev),1/dt)
       this.speed=len(this.guideVelocity)
       this.power=clamp(Math.log10(1+this.speed)/5)
     }else if(wasGuided)this.speed=this.power=0
@@ -1587,14 +1718,27 @@ export class Flight {
     const touch=this.groundHit||(this.alt<.00001&&!(this.phase==='hover'&&this.verticalSpeed>0))
     if(this.phase!=='launch'&&touch){
       this.target=body
+      if(body.id===0)velocity??=this.guideVelocity
+      // Save the ship orientation before resetDrive releases the guided view.
+      if(body.id===6)this.breakFrame=this.guideView||this.view
       this.resetDrive()
+      if(body.id===6){
+        if(freeView)this.capsule=this.breakFrame
+        if(this.ringSkim){
+          this.fallPoint=this.normal
+          this.fallAlong=heading(this.normal,this.tangent,this.right)
+          // Contact may use only a fraction of the last simulation step.
+          this.verticalSpeed=-skimSink
+          this.speed=Math.hypot(skimSpeed,skimSink)
+        }
+      }
       if(body.id===8){
         this.fallPoint=this.normal
         this.fallAlong=levelHeading(this.normal,neptunePole)
       }
       if(body.fatal){
         this.power=0
-        this.setPhase('fall')
+        this.setPhase('fall',velocity)
       }else this.touchDown(velocity,!!freeView,input.reducedMotion)
     }
   }

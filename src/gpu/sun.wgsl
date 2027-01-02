@@ -40,6 +40,30 @@ fn solarCells(p: vec3f, w: vec3f, pixelScale: f32) -> f32 {
   return value - .52;
 }
 
+// Kilometres in the local magnetic arcade. The first axis separates the
+// footpoints, the third points along the low pass from Earth.
+const arcadeUp = vec3f(.87155046,-.47511363,.12110671);
+const arcadeAcross = vec3f(.26844439,.25569959,-.92873857);
+const arcade = mat3x3f(arcadeAcross,arcadeUp,cross(arcadeUp,arcadeAcross));
+
+fn spotLight(q: vec3f, light: f32, footprint: f32) -> f32 {
+  let site = (q-arcadeUp)*arcade*solarRadius;
+  let delta = (site.xz-vec2f(1880.,14900.))/vec2f(2440.,2730.);
+  let r = length(delta);
+  if(r>1.45 || abs(site.y)>1000.){return light;}
+  // Long radial penumbral filaments wrap around a cool, uneven umbra.
+  let radial = delta/max(.001,r);
+  let swirl = noise(vec3f(delta*4.,.018*uFrame.time))-.5;
+  let d = r+.19*swirl+.046*(noise(vec3f(delta*19.,1.))-.5);
+  let field = rot(.19*r+.042*swirl)*radial;
+  let band = noise(vec3f(field*89.,r*7.-.32*uFrame.time))-.5;
+  let fiber = noise(vec3f(field*342.,r*21.-.7*uFrame.time))-.5;
+  let fringe = band*.52+fiber*.41*(1.-smoothstep(2.,16.,footprint*solarRadius));
+  let edge = d+.26*fringe;
+  let dark = mix(-.32+.17*swirl,.32+.24*light+fringe,smoothstep(.38,.79,edge));
+  return mix(dark,light,smoothstep(.86,1.25,edge));
+}
+
 fn photosphere(n: vec3f, rd: vec3f, mu: f32) -> vec3f {
   let distanceR: f32 = max(0.,dot(uFrame.center[0],rd) - mu);
   let footprint: f32 = 2.*uFrame.fov*distanceR/(uFrame.size.y*sqrt(max(.045,mu)));
@@ -84,6 +108,9 @@ fn photosphere(n: vec3f, rd: vec3f, mu: f32) -> vec3f {
   let limb: f32 = sqrt(mu);
   light += .19*limb - .094;
   light = mix(light,-.21 + .24*eddy,map.b);
+  if(uFrame.nearID==0 && uFrame.alt<40000.){
+    light = mix(spotLight(q,light,footprint),light,smoothstep(16000.,40000.,uFrame.alt));
+  }
   // The cores of hot cells and active regions retain energy above white.
   let core: f32 = smoothstep(.43,1.09,light);
   let surface: vec3f = solarColor(light)*(.68 + .32*limb)*(.96 + .46*core*core + .17*hot);
@@ -207,56 +234,51 @@ fn solarAtmosphere(in_c: vec3f, rd: vec3f, limit: f32, disk: bool) -> vec3f {
   return c;
 }
 
-// A low arch over the sub-Earth approach. Its feet are fixed in the
-// solar frame of the game. Several neighbouring sheets intersect the
-// flight path at different heights. Rays behind the photosphere are clipped.
+// Inclined strands occupy different depths. Their feet stay anchored on
+// the sphere while the luminous knots travel along the magnetic field.
 fn solarFilament(in_col: vec3f, rd: vec3f) -> vec3f {
-  var col = in_col;
-  let radial: vec3f = vec3f(.87155046,-.47511363,.12110671);
-  let span: vec3f = vec3f(.26844439,.25569959,-.92873857);
-  let basis: mat3x3f = mat3x3f(span,radial,cross(radial,span));
-  let ray: vec3f = sunFrame(rd)*basis;
-  let eye: vec3f = (sunFrame(-uFrame.center[0]) - radial)*solarRadius*basis;
-  if(length(eye)>16700.){
-    return col;
+  let eye = (sunFrame(-uFrame.center[0])-arcadeUp)*arcade*solarRadius;
+  let ray = sunFrame(rd)*arcade;
+  let exposure = (1.-smoothstep(12300.,16690.,uFrame.alt))*smoothstep(200.,920.,uFrame.alt);
+  if(exposure<=0. || length(eye.xz)>34000.){return in_col;}
+  let slope = dot(rd,normalize(uFrame.center[0]));
+  let height = uFrame.alt*(2.+uFrame.alt/solarRadius)/solarRadius;
+  let disc = slope*slope-height/(1.+height);
+  var limit = 24500.;
+  if(slope>0. && disc>0.){
+    limit = min(limit,solarRadius*height/((1.+uFrame.alt/solarRadius)*(slope+sqrt(disc))));
   }
-  let exposure: f32 = (1. - smoothstep(9800.,16700.,length(eye)))*smoothstep(448.,1640.,uFrame.alt);
-  var energy: vec3f = vec3f(0.);
-  var opacity: f32 = 0.;
-  for(var i=-2; i<=2; i++){
-    let sheet: f32 = f32(i);
-    let tilt: f32 = .39 + .043*sheet;
-    let den: f32 = ray.z + tilt*ray.y;
-    if(abs(den)<.001){
-      continue;
-    }
-    let t: f32 = (sheet*116. - eye.z - tilt*(eye.y - 3140.))/den;
-    if((t<=0. || t>15000.)){
-      continue;
-    }
-    let hit: vec3f = eye + ray*t;
-    if(hit.y<0.){
-      continue;
-    }
-    let xy: vec2f = hit.xy/vec2f(4980.,3070. + 116.*sheet);
-    let a: f32 = atan2(xy.y,xy.x);
-    var v: f32 = noise(vec3f(a*7. - uFrame.time*.41,sheet,uFrame.time*.21));
-    var d: f32 = length(xy) - .96 + .14*(v - .5);
-    let twist: f32 = noise(vec3f(a*26. - uFrame.time*1.6,d*21.,sheet*8.));
-    d += .055*(twist - .48);
-    let taper: f32 = smoothstep(0.,221.,t)*(1. - smoothstep(9400.,15000.,t));
-    let tube: vec3f = vec3f(a*68. - uFrame.time*2.8,d*53.,sheet + .12*uFrame.time);
-    let eddy: f32 = noise(tube + vec3f(3.6*twist));
-    let filament: f32 = noise(tube.yzx*2.85 + vec3f(4.*eddy));
-    d += .034*(eddy - .5) + .014*(filament - .5);
-    let core: f32 = exp(-abs(d)*23.)*taper;
-    let lace: f32 = smoothstep(.28,.84,filament*.44 + eddy*.56);
-    energy += core*(vec3f(.374,.094,.017) + vec3f(1.22,.847,.419)*lace*(.38 + twist));
-    opacity += taper*exp(-abs(d)*10.)*(.26 + .84*eddy);
+  var emission = vec3f(0.);
+  var veil = 0.;
+  for(var i=-3; i<=3; i++){
+    let j = f32(i);
+    let tilt = .23+.125*j;
+    let incidence = ray.z+tilt*ray.y;
+    if(abs(incidence)<.005){continue;}
+    let t = (10900.+j*480.-eye.z-tilt*(eye.y-2000.))/incidence;
+    if(t<=0. || t>=limit){continue;}
+    let pos = eye+ray*t;
+    let taper = smoothstep(0.,270.,t)*smoothstep(0.,260.,limit-t);
+    let xy = vec2f(pos.x+260.*j,pos.y+dot(pos.xz,pos.xz)/1392680.)/vec2f(4600.+j*340.,3910.+j*260.);
+    let arc = length(xy)-1.;
+    if(abs(arc)>.45 || xy.y<0.){continue;}
+    let a = atan2(xy.y,xy.x);
+    let time = uFrame.time;
+    let fold = noise(vec3f(4.3*a-.12*time,j,.08*time))-.5;
+    let d = arc+.23*fold+.031*sin(13.*a+j+.45*time);
+    let twist = sin(9.*a+2.*j-.48*time);
+    let braid = min(abs(d+.064*twist),abs(d-.064*twist));
+    let drift = a*11.-time*(.74+.1*j);
+    let turbulence = noise(vec3f(d*28.,drift,j));
+    let filament = noise(vec3f(d*159.+turbulence*3.,drift*2.,j));
+    let band = .36*exp(-abs(d)*13.)+.76*exp(-braid*47.);
+    let thread = smoothstep(.46,.87,filament)*exp(-braid*14.);
+    let intensity = taper*(band*(.22+.55*turbulence)+thread*.97);
+    emission += vec3f(1.,.085,.009)*intensity+
+      vec3f(1.,.65,.19)*intensity*intensity*(.3+.88*filament);
+    veil += band*(1.-turbulence)*taper;
   }
-  // Backlit cooler filaments stand out even against the bright solar disk.
-  col *= exp(-vec3f(.49,1.43,2.34)*exposure*opacity);
-  return col + energy*exposure;
+  return in_col*exp(-exposure*veil*vec3f(.77,1.61,2.3))+emission*exposure;
 }
 
 // At contact there is no opaque floor. Integrate emission and extinction
@@ -267,7 +289,7 @@ fn solarPlunge(background: vec3f, rd: vec3f) -> vec3f {
   let ray: vec3f = sunFrame(rd);
   let depth: f32 = max(0.,1. - length(uFrame.center[0]))*solarRadius;
   let heightKm: f32 = uFrame.alt - 1380.*log(1. + depth/1380.);
-  let opaque: f32 = 1. - smoothstep(100.,1140.,uFrame.alt);
+  let opaque: f32 = 1. - smoothstep(100.,650.,uFrame.alt);
   let span: f32 = 2300. + uFrame.alt*.57;
   let count: i32 = select(26,14,uFrame.detail==0);
   let stepKm: f32 = span/f32(count);
@@ -294,11 +316,14 @@ fn solarPlunge(background: vec3f, rd: vec3f) -> vec3f {
     let lace: f32 = noise(eddy*4.3 + vec3f(curl*6.2));
     let field: f32 = .54*plume + .24*wave + .22*curl;
     let skin: f32 = exp(-abs(field - .48 + .085*(lace - .5))*36.);
-    let density: f32 = .055 + 1.32*smoothstep(.42,.68,field) + .73*skin;
+    // Cooler material between plumes absorbs the light behind it. The
+    // narrow, incandescent skin stays visible in front of the dark lanes.
+    let downflow = 1.-smoothstep(.28,.48,field);
+    let density = .04+1.32*smoothstep(.42,.68,field)+.73*skin+.74*downflow;
     let gas: f32 = exp(-max(0.,z)*.00264);
     let absorb: f32 = 1. - exp(-stepKm*density*(.00146*gas + .00023*opaque));
-    var energy: f32 = .24 + 2.71*(field - .54) + 1.02*(curl - .5) + .23*(lace - .5) + .29*skin;
-    energy += .085*gas + .19*uFrame.fall;
+    var energy = .17+3.1*(field-.54)+1.06*(curl-.5)+.31*(lace-.5)+.52*skin;
+    energy += .065*gas+.25*uFrame.fall*uFrame.fall;
     emission += trans*absorb*energy;
     trans *= 1. - absorb;
   }
@@ -310,6 +335,8 @@ fn solarPlunge(background: vec3f, rd: vec3f) -> vec3f {
   let wisp: f32 = fbm(knot*4. + vec3f(knotLight*3.));
   let glow: f32 = .57 + 1.45*(curl - .5) + 1.32*(knotLight - .5) + .73*(wisp - .5);
   let behind: vec3f = mix(background,solarColor(glow + .17*uFrame.fall),opaque);
-  let gasColor: vec3f = solarColor(emission/max(.001,1. - trans));
-  return mix(background,mix(gasColor,behind,trans),1. - smoothstep(700.,3100.,uFrame.alt));
+  let densityColor = emission/max(.001,1. - trans);
+  let strands = noise(tail*vec3f(28.,19.,26.)+vec3f(5.*knotLight));
+  let gasColor = solarColor(densityColor+.21*(strands-.5)+.43*(knotLight-.5));
+  return mix(background,mix(gasColor,behind,trans),1. - smoothstep(220.,1550.,uFrame.alt));
 }
