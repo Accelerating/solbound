@@ -343,6 +343,8 @@ export const messages={
   sensitivity:['Look sensitivity','转向灵敏度'],
   volume:['Effects volume','音效音量'],
   mode:['Flight mode','飞行模式'],
+  mapShortcuts:['Star map shortcuts','星图快捷航线'],
+  mapShortcutsInfo:['Show buttons to jump straight to special routes. Eclipse flybys at Earth and Jupiter are always available.','在星图中显示直达特殊航线的按钮，跳过途中飞行。地球和木星的「穿越日食」始终可用。'],
   assistInfo:['Press R to switch modes. Brake early with Space. Assist can hold altitude once stopped. In manual flight or near the Sun and giant planets, hold Left Shift as well to arrest your fall.','按 R 切换模式。提前按住空格制动，辅助模式下停稳后可悬停。手动模式或靠近太阳和巨行星时，还需按住左 Shift 抵消下坠。'],
   procedural:['Terrain, clouds and stars are generated in real time. Landmasses may differ from actual geography.','此版本的地貌、云层与星空均由代码生成，陆地轮廓与实际地理有差异。'],
   credits:['Texture credits','贴图来源与署名'],

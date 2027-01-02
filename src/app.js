@@ -26,7 +26,7 @@ const text=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
 const number=n=>Math.round(n).toLocaleString('en-US')
 const range=km=>km<1?number(Math.max(0,km*1000))+' m':number(km)+' km'
 const button=id=>document.querySelector('[data-act="'+id+'"]')
-const options={fov:.625,quality:'auto',antialias:'auto',volume:55,radioVolume:70,muted:false,sensitivity:1,assisted:true,searchlight:true}
+const options={fov:.625,quality:'auto',antialias:'auto',volume:55,radioVolume:70,muted:false,sensitivity:1,assisted:true,searchlight:true,mapShortcuts:false}
 try{Object.assign(options,JSON.parse(localStorage.sole||localStorage.cosmos||'{}'))}catch{}
 function save(){
   try{localStorage.sole=JSON.stringify(options)}catch{}
@@ -528,7 +528,7 @@ function mapInfo(){
     <p>${stats}</p><p>${b.desc}</p>
     ${objective(trip,b)}
     <div class="readout">${t(b.id>=5&&b.id<=8?'cloudDistance':'surfaceDistance')} <b>${range(f.body===b?f.alt:height(f.pos,b))}</b></div>
-    <div class="actions">${shortcut('lock')}${shortcut('travel',travel)}${eclipseWorlds.includes(bodies[b.id])?shortcut('eclipse'):''}${flybyButton(b.id)}</div>`
+    <div class="actions">${shortcut('lock')}${shortcut('travel',travel)}${eclipseWorlds.includes(bodies[b.id])?shortcut('eclipse'):''}${options.mapShortcuts?flybyButton(b.id):''}</div>`
 }
 let lossAt=null
 function lastSignal(){
@@ -601,7 +601,9 @@ function show(name=''){
     <label>${t('antialias')}<select data-setting="antialias"><option value="auto">${t('auto')}</option><option value="off">${t('off')}</option></select></label>
     ${slider('sensitivity',.2,2,.1)}${slider('volume',0,100,1)}${slider('radioVolume',0,100,1)}
     <label>${t('mode')}<select data-setting="assist"><option value="on">${t('assisted')}</option><option value="off">${t('manual')}</option></select></label>
-    <p>${t('assistInfo')}</p>${credits()}`
+    <p>${t('assistInfo')}</p>
+    <label>${t('mapShortcuts')}<input type="checkbox" role="switch" data-setting="mapShortcuts" aria-describedby="shortcutHint" ${options.mapShortcuts?'checked':''}></label>
+    <p id="shortcutHint">${t('mapShortcutsInfo')}</p>${credits()}`
     document.querySelector('[data-setting="language"]').value=language
     if(!standalone)document.querySelector('[data-setting="textures"]').value=mode
     document.querySelector('[data-setting="quality"]').value=options.quality
@@ -734,7 +736,8 @@ document.addEventListener('input',e=>{
   }
   if(id==='assist'){setAssist(el.value==='on');return}
   if(id==='volume')options.muted=false
-  if(id==='quality'||id==='antialias')options[id]=el.value
+  if(id==='mapShortcuts')options[id]=el.checked
+  else if(id==='quality'||id==='antialias')options[id]=el.value
   else{options[id]=Number(el.value);el.nextSibling.value=el.value}
   save()
   if(id==='volume'){sound(f,options.volume/100,radio,options.radioVolume/100);beep(430,.2)}
