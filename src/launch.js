@@ -84,7 +84,7 @@ if(phone||!navigator.gpu){
     const atlas=document.createElement('link')
     atlas.rel='preload'
     atlas.as='image'
-    atlas.href='./textures/preview.webp'
+    atlas.href=new URL('../textures/preview.webp',import.meta.url).href
     document.head.append(atlas)
   }
   try{

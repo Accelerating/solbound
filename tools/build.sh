@@ -28,6 +28,7 @@ case "${1:-full}" in
 esac
 
 if [ "${1:-full}" = pages ]; then
+  node tools/version-assets.mjs "$stage"
   # Replace the generated tree so removed assets cannot survive a rebuild.
   chmod 755 "$stage"
   rm -rf ./dist

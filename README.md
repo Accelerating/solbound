@@ -65,6 +65,8 @@ pnpm dev --local
 
 Cloudflare Pages 使用构建命令 `pnpm build`，输出目录 `dist`，环境变量 `PNPM_VERSION=11.21.0`。Node.js 版本由 `.node-version` 指定。构建需要 `sh`，生成压缩包还需 `zip`。
 
+Pages 首页使用 `Cache-Control: no-store`。脚本、着色器、Worker、样式和贴图一起放在 `assets/<内容摘要>/`，同一版本的资源可以长期缓存。发布完成后重新打开[海王星急流](https://solbound.xxzou.com/?approach=neptune&start=entry&mode=balanced)或普通刷新即可加载新版。已打开的游戏不会在飞行中自动切换。自定义域名若有额外的缓存规则，请确保首页遵循源站响应头。开发服务器与 ZIP 的目录结构保持不变。
+
 [开发路线](ROADMAP.md) · [光影与性能测试](LIGHTING.md) · [贴图维护](tools/README.md)
 
 ## 纹理署名

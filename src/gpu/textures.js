@@ -5,7 +5,7 @@ export const rocky=id=>id===1||id===4||id===9
 
 async function bitmap(path){
   const image=new Image()
-  image.src='./textures/'+path
+  image.src=new URL('../../textures/'+path,import.meta.url).href
   await image.decode()
   return createImageBitmap(image)
 }
