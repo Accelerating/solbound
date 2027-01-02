@@ -434,7 +434,7 @@ function flightNotice(loss,hazard,falling,warning){
   if(hazard>.04){
     const status=hazard>.38?t('thrustLeft',{value:Math.round(100*f.engineAuthority)}):t('warning')
     if(falling&&drivingIn)return status+' · '+altitude()+' · '+pullUp()
-    return t('escapeLimit',{warning:status,range:range(f.alt)})
+    return t('escapeLimit',{warning:status,range:range(f.alt),escape:pullUp()})
   }
   if(!f.locked&&f.obstacle!=null)
     return t('clearance',{height:number(f.alt*1000)})+' · '+t('pullUp',{range:range(f.obstacle)})
@@ -493,11 +493,9 @@ function flightNotice(loss,hazard,falling,warning){
   if(warning&&!f.strongGravity)return altitude()+' · '+pullUp()
   if(f.phase==='free'&&f.strongGravity){
     const position=body+' · '+altitude()
-    const escape=t(touch.matches?'escapeTouch':'escapeKey')
-    if(falling&&drivingIn&&!keys.has('Space'))return position+' · '+pullUp()
-    if(keys.has('ShiftLeft'))return position+' · '+t(falling?'slowingFall':'climbing')
-    if(keys.has('Space')&&falling)return altitude()+' · '+t('noHover')+' · '+escape
-    return falling?position+' · '+escape:position
+    if(keys.has('Space')&&keys.has('ShiftLeft'))return position+' · '+t(falling?'slowingFall':'climbing')
+    if(keys.has('Space')&&falling)return altitude()+' · '+t('noHover')+' · '+pullUp()
+    return falling?position+' · '+pullUp():position
   }
   if(f.phase==='free'&&keys.has('Space')&&keys.has('ShiftLeft'))
     return altitude()+' · '+t(f.verticalSpeed<0?'slowingFall':'climbing')

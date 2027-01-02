@@ -149,12 +149,21 @@ fn earthOrbit(n: vec3f, rd: vec3f, light: vec3f, distanceKm: f32) -> vec3f {
   var ocean: vec3f = mix(vec3f(.009,.084,.171),vec3f(.038,.455,.54),shore);
   ocean *= .76 + .32*eddy + .19*detailN;
   let land: vec3f = base*vec3f(.925,.965,.928)*(vec3f(.56) + .53*base)*(.76 + .49*detailN);
-  let reflectivity: f32 = sat(dot(reflect(rd,n),light));
-  let glint: f32 = pow(reflectivity,54. + 73.*eddy);
-  ocean += earthSun(s)*glint*(.29 + detailN*.52 + .84*glint*glint);
   let shade: f32 = cloudShade(n,light,s,pixelKm);
   let direct: f32 = sqrt(max(0.,.5*(s + .043 + sqrt((s + .043)*(s + .043) + .003))));
   var c: vec3f = mix(land,ocean,sea)*(.065*vec3f(.6,.77,1.) + day*(.13 + direct)*earthSun(s))*(1. - .64*shade);
+  // Orbital pixels average many wave slopes. Spread the glint along
+  // the prevailing wind and let cloud shadow attenuate the direct beam.
+  if(sea>0. && s>0.){
+    let delta = reflect(rd,n)-light;
+    let across = dot(delta,uFrame.earthAxes[1]);
+    let slope = dot(delta,delta)+.85*across*across;
+    let spread = exp(-slope*mix(4.,10.,eddy));
+    let waves = .53+.77*detailN+.28*eddy;
+    let fresnel = .026+.16*pow(1.-mu,4.);
+    let transmission = smoothstep(0.,.19,s)*(1.-.94*shade);
+    c += earthSun(s)*vec3f(.74,.9,1.)*sea*transmission*fresnel*spread*waves;
+  }
   // Atmospheric scattering on the ground path, without the outer halo.
   let haze: f32 = (.228 + 1.16*exp(-mu*3.5))*day;
   c += vec3f(.054,.2,.403)*haze;

@@ -7,6 +7,14 @@
 - [14 个目的地](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys) · [轻量版关闭 HDR](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&mode=lite&hdr=0) · [九条专用航线](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&passes=1)
 - 固定回放链接可加 `&startup=1` 单测首帧，或加 `&diagnose=1` 排查慢帧。
 
+## 地球轨道海面
+
+[非洲西岸](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=earth&view=ocean) · [南美洲](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=earth&view=ocean&lon=-62) · [轻量关闭 HDR](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=earth&view=ocean&mode=lite&hdr=0) · [海面 24 米](http://127.0.0.1:5173/tools/flight-bench.html?case=surface&body=earth&height=24&lat=-20&lon=-25)
+
+轨道机位固定在南纬 12°、高度 3100 千米，默认东经 3°。海面反光按视角与海面纹理变化，云影削弱直射光。2027-01-02 在 Mac 的 Ego Lite 中对照修改前后截图，非洲西岸开阔海面的圆形白斑消失，近海浪尖仍能看见细碎反光。轻量档使用程序化陆海分布。
+
+1280 × 720 高画质，预热 30 帧再采样 60 帧。非洲西岸均衡档修改前帧间隔中位数 33.3 毫秒，修改后三轮为 33.7、34.2、34.7 毫秒，最长分别为 124.8、182.8、130.5 毫秒，第二轮开启诊断。南美洲均衡档与轻量档默认机位的中位数均为 33.3 毫秒。慢帧原因及连续转向时的表现待复查。
+
 ## 太阳掠飞
 
 [日珥丝束](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=sun&seconds=23.8&mode=lite) · [黑子边缘](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=sun&seconds=28.5) · [舷窗烧蚀](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=sun&seconds=40) · [完整航线回放](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=sun&passes=1) · [手动试飞](README.md#致命进近试飞)

@@ -340,3 +340,71 @@ test('Approach gravity ramps smoothly between low flight and the unmodified orbi
     assert.equal(f.strongGravity,false)
   }
 })
+
+test('Free flight lift follows pitch and roll during a burn without redirecting cruise',()=>{
+  for(const hz of [30,60,120]){
+    for(const local of [true,false]){
+      const f=new Flight(false)
+      if(!local){
+        f.pos=[0,0,8e7]
+        f.refresh()
+      }
+      assert.equal(f.local,local)
+      f.setCruise(scale(f.forward,2))
+      const course=f.driveForward
+      for(const roll of [0,Math.PI/2,-.4]){
+        const falling=add(f.drift,scale(f.gravity,f.gravityScale/hz))
+        f.step(1/hz,{lift:1,roll,pitch:.32})
+        const impulse=sub(f.drift,falling)
+        assert.ok(dot(norm(impulse),f.up)>.999999)
+        assert.deepEqual(f.driveForward,course)
+      }
+    }
+  }
+})
+
+test('Taking over a descent uses the pilot view even just above the ground',()=>{
+  const f=Flight.trial(earth,true)
+  f.landBelow()
+  run(f,.3)
+  assert.equal(f.phase,'descent')
+  f.rotate(0,0,Math.PI/2)
+  const up=f.up
+  assert.ok(Math.abs(dot(up,f.normal))<.05)
+  const falling=add(f.drift,scale(f.gravity,f.gravityScale/60))
+  f.step(1/60,{lift:1})
+  assert.equal(f.phase,'free')
+  assert.ok(dot(norm(sub(f.drift,falling)),up)>.999)
+})
+
+test('After touchdown lift stays vertical until low flight ends',()=>{
+  for(const assisted of [true,false]){
+    const f=Flight.trial(earth,assisted)
+    f.landBelow()
+    run(f,5)
+    assert.equal(f.phase,'landed')
+    f.rotate(0,0,Math.PI/2)
+    const site=f.normal
+    assert.ok(Math.abs(dot(site,f.up))<.05)
+    for(let i=0;i<600&&f.phase!=='free';i++){
+      f.step(1/60,{lift:1})
+      assert.ok(dot(site,f.normal)>.99999999)
+      assert.ok(f.verticalSpeed>0)
+    }
+    assert.equal(f.phase,'free')
+    assert.ok(f.alt>=2)
+    f.step(1/60,{lift:1})
+    assert.ok(dot(f.drift,f.up)>.001)
+  }
+})
+
+test('Local brake plus lift and descent retain the vertical axis while banked',()=>{
+  for(const lift of [1,-1]){
+    const f=new Flight(false)
+    f.rotate(0,.4,Math.PI/2)
+    const axis=f.normal
+    const falling=scale(f.gravity,f.gravityScale/60)
+    f.step(1/60,{lift,brake:lift>0})
+    assert.ok(lift*dot(norm(sub(f.drift,falling)),axis)>.999999)
+  }
+})

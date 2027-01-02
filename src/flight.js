@@ -1264,7 +1264,10 @@ export class Flight {
   // Drift stays in world coordinates even when the pilot turns the ship.
   // The cruise control regulates the engine contribution independently.
   updateDrift(dt,lift,brake,low){
-    const axis=low||this.local?this.normal:this.driveUp||this.up
+    // Follow the live cockpit even when coasting on an earlier heading.
+    // Takeoff, low flight and the brake-assisted escape keep local vertical.
+    const viewLift=lift>0&&!low&&!brake
+    const axis=viewLift?this.up:(low||this.local?this.normal:this.driveUp||this.up)
     const gravity=scale(this.gravity,this.gravityScale)
     const g=len(gravity)
     if(lift<0)this.launchTime=0
