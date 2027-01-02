@@ -12,10 +12,22 @@ fn main() {
     eye *= 1. - .32*dark;
     col = mix(col,eye,uFrame.photometry.w);
   }
-  if(uFrame.warp>.01){
-    let q: vec2f = vec2f(atan2(plane.y,plane.x)*112.,length(plane)*4. - uFrame.time*8.);
-    let v: f32 = hash(floor(q));
-    col += vec3f(.56,.7,1.)*smoothstep(.96,1.,v)*uFrame.warp*length(plane);
+  if(uFrame.warp>0.){
+    // Constant azimuth traces a projected line parallel to the velocity.
+    // Increasing polar angle moves it from the forward pole to the aft pole,
+    // including broadside views where the vanishing point is at infinity.
+    let sight = normalize(uFrame.streakFrame*vec3f(plane,1.));
+    let radius = length(sight.xy);
+    if(radius>.001){
+      let lane = (atan2(sight.y,sight.x)/PI+1.)*352.;
+      // Offset adjacent lanes so their endpoints never form columns.
+      let phase = hash(vec2f(floor(lane),.37));
+      let along = atan2(radius,sight.z)*5.5-uFrame.time*8.+phase;
+      let seed = hash(floor(vec2f(lane,along)));
+      let width = 1.-smoothstep(.17,.46,abs(fract(lane)-.5));
+      let tail = .42+.58*fract(along);
+      col += vec3f(.56,.7,1.)*smoothstep(.96,1.,seed)*uFrame.warp*radius*width*tail;
+    }
   }
   let edge: f32 = dot(screen,screen);
   let damage: f32 = max(uFrame.fall,uFrame.flash);

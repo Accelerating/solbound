@@ -12,20 +12,21 @@ fn sphereDrop(d2: f32, radius: f32) -> f32 {
   return d2/(radius + sqrt(max(0.,radius*radius - d2)));
 }
 
-// Filtering the packed RG bytes on some GPUs rounds highland heights
-// into metre-high terraces. Match the landing sampler at texel centres,
-// including the wrap across negative tile coordinates.
+// Gather at the centre of the four texels, never at a rounded edge.
+// WGSL orders them bottom left, bottom right, top right, top left.
+// Retain full precision weights for the 12-bit collision height.
+fn patchHeight(v: vec4f, f: vec2f) -> f32 {
+  let rows = mix(v.wx,v.zy,f.x);
+  return mix(rows.x,rows.y,f.y);
+}
+
 fn highland(field: texture_2d<f32>, uv: vec2f) -> f32 {
-  let dim: vec2i = vec2i(textureDimensions(field,0));
-  let q: vec2f = fract(uv)*vec2f(dim) - vec2f(.5);
-  let f: vec2f = fract(q);
-  var a: vec2i = vec2i(floor(q));
-  var b: vec2i = a + vec2i(1);
-  a += vec2i((a<vec2i(0)))*dim;
-  b -= vec2i((b>=dim))*dim;
-  let top: vec2f = mix(textureLoad(field,a,0).rg,textureLoad(field,vec2i(b.x,a.y),0).rg,f.x);
-  let bottom: vec2f = mix(textureLoad(field,vec2i(a.x,b.y),0).rg,textureLoad(field,b,0).rg,f.x);
-  return dot(mix(top,bottom,f.y),vec2f(4080.,15.))/4095.;
+  let dim = vec2f(textureDimensions(field,0));
+  let q = fract(uv)*dim-vec2f(.5);
+  let center = (floor(q)+vec2f(1.))/dim;
+  let hi = textureGather(0,field,tiled,center);
+  let lo = textureGather(1,field,tiled,center);
+  return patchHeight(hi*4080.+lo*15.,fract(q))/4095.;
 }
 
 fn preciseHeight(field: texture_2d<f32>, uv: vec3f, weights: vec3f) -> f32 {
@@ -42,22 +43,6 @@ fn preciseHeight(field: texture_2d<f32>, uv: vec3f, weights: vec3f) -> f32 {
   return h;
 }
 
-// On some GPUs filtering a packed height quantizes the result. A small
-// step on the 256 km tile casts long false shadows. Interpolate decoded
-// heights in high precision, explicitly wrapping the four texels at seams.
-fn localTexel(uv: vec2f) -> vec4f {
-  let dim: vec2i = vec2i(textureDimensions(terrainMap,0));
-  let q: vec2f = fract(uv)*vec2f(dim) - vec2f(.5);
-  let f: vec2f = fract(q);
-  var a: vec2i = vec2i(floor(q));
-  var b: vec2i = a + vec2i(1);
-  a += vec2i((a<vec2i(0)))*dim;
-  b -= vec2i((b>=dim))*dim;
-  let top: vec4f = mix(textureLoad(terrainMap,a,0),textureLoad(terrainMap,vec2i(b.x,a.y),0),f.x);
-  let bottom: vec4f = mix(textureLoad(terrainMap,vec2i(a.x,b.y),0),textureLoad(terrainMap,b,0),f.x);
-  return mix(top,bottom,f.y);
-}
-
 fn localHeight(uv: vec2f) -> f32 {
-  return relief(localTexel(uv));
+  return highland(terrainMap,uv);
 }

@@ -176,7 +176,9 @@ fn venusSurface(rd: vec3f, up: vec3f, light: vec3f, haze: vec3f, day: f32, backg
   let lampDir: vec3f = normalize(light + up*1.27);
   let soft: f32 = .24 + .42*sat(dot(normal,up)) + .51*sat(dot(normal,lampDir))*(.68 + .32*shipShadow(rd,lampDir,t));
   let oxidation: f32 = sat(.54 + .49*dust + .51*streak + .38*(eye + t*y));
-  let rock: vec3f = mix(vec3f(.263,.215,.176),vec3f(.631,.473,.276),oxidation);
+  let veins = smoothstep(.16,.59,length(slope))*(1.-smoothstep(.25,1.8,t));
+  let patina = sat(oxidation+.51*(reflectance-.94)-.26*veins);
+  let rock = mix(vec3f(.216,.182,.163),vec3f(.678,.471,.236),patina);
   let color: vec3f = rock*reflectance*ao;
   let wall: f32 = 1. - sat(dot(normal,up));
   let rough: f32 = mix(.57,.91,sat(oxidation + .32*dust));

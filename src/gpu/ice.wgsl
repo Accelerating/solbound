@@ -112,6 +112,7 @@ fn shade() {
   let pixels: f32 = radius/along*uFrame.resolution.y*.5/uFrame.lens.y;
   var normal: vec3f;
   var tone: f32 = .83;
+  var clearIce = 0.;
   var entry: f32 = sqrt(max(0.,1. - d2));
   if(pixels>4.){
     let axis: vec3f = normalize(seed - vec3f(.5) + vec3f(.003));
@@ -145,7 +146,10 @@ fn shade() {
     if(detailed){
       grad = vec3f(rock(p + e.xyy) - rock(p - e.xyy),rock(p + e.yxy) - rock(p - e.yxy),rock(p + e.yyx) - rock(p - e.yyx));
       let veins: f32 = iceNoise(p*18. + seed*49.)*.64 + iceNoise(p*68.)*.36;
-      tone = .28 + .68*veins + .24*iceNoise(p.yzx*126.);
+      let frost = iceNoise(p.yzx*126.);
+      let split = 1.-smoothstep(.015,.13,abs(veins-.39));
+      clearIce = smoothstep(22.,58.,pixels)*split*(.52+.48*frost);
+      tone = .28+.68*veins+.24*frost-.14*clearIce;
     }else{
       grad = vec3f(shape(p + e.xyy) - shape(p - e.xyy),shape(p + e.yxy) - shape(p - e.yxy),shape(p + e.yyx) - shape(p - e.yyx));
     }
@@ -167,6 +171,11 @@ fn shade() {
   let ice: vec3f = mix(vec3f(.61,.655,.735),vec3f(1.,.923,.794),seed.z);
   var c: vec3f = ice*tone*(ambient + vec3f(uFrame.exposure*diffuse));
   c += uFrame.exposure*(vec3f(.91,.93,1.)*shine*.44 + vec3f(.42,.468,.55)*edge*edge*max(.0,sunward + .24));
+  // Thin edges transmit sunlight through the ice. A fractured face
+  // reveals blue material under the dusty mantle as it spins.
+  let through = max(0.,dot(ray,uFrame.light))*edge*edge;
+  c += uFrame.exposure*clear*(vec3f(.14,.28,.4)*through+
+    clearIce*vec3f(.033,.119,.192)*(.46+edge+shine));
   let haze: f32 = smoothstep(4.,36.,along)*.69;
   c = mix(c,vec3f(.592,.54,.453)*(.16 + .81*uFrame.exposure*clear),haze);
   c *= 1. - .17*dot(screen,screen);

@@ -80,5 +80,10 @@ fn main() {
   let relief: f32 = .065 + mix(.19,crust*.73,.98 - .92*fill) + stone*(1. - .36*joint) + .047*chips + .019*fines;
   var tint: f32 = .48 + .31*(joint - .82)*(1. - .85*fill) + .12*(slab.z - .5) + .19*(chips - .5) + .23*(fines - .5);
   tint += .14*stone - .076*(1. - split) + .035*sin(crust*86. + chips*1.7);
+  // Deposit ochre fines on the sheltered side of basalt joints. Only
+  // change patina, keeping every channel used for collision intact.
+  let jointEdge = joint*(1.-joint)*4.;
+  let oxidized = smoothstep(.25,.74,lava+.18*bend.y);
+  tint += .19*jointEdge*(oxidized-.17)+.11*(oxidized-.5)-.16*(1.-joint)*(1.-fill);
   pixel = vec4f(floor(code/16.)/255.,wrap1(code,16.)/15.,sat(relief),sat(tint));
 }

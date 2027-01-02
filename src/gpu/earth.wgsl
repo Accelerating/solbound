@@ -184,7 +184,9 @@ fn earthDeck(n: vec3f, rd: vec3f, light: vec3f, distanceKm: f32) -> vec4f {
   var d: f32 = m*.99 + .33*(mass - .47) + .34*(roll - .48)*(.11 + .89*micro) + .25*(fine - .5)*micro;
   var a: f32 = smoothstep(.033,.87,d);
   a = 1. - pow(max(1. - a,0.),1./max(.49,sqrt(mu)));
-  let facing: f32 = (roll - fbm(p*.135 + vec3f(mass*1.65) + light*.54))*micro;
+  let shoulder = fbm(p*.135 + vec3f(mass*1.65) + light*.54);
+  let facing = (roll-shoulder)*(.36+.64*micro);
+  let silver = smoothstep(.03,.26,facing)*a*(1.-a);
   let top: f32 = clamp(.45 + .61*d + .69*facing + .37*(fine - .5)*micro,.21,1.09);
   let skyTint: vec3f = vec3f(.53,.688,.855);
   var cloud: vec3f = mix(vec3f(.051,.081,.134),skyTint*.31 + earthSun(s)*top*.84,earthDay(s + .017));
@@ -192,6 +194,7 @@ fn earthDeck(n: vec3f, rd: vec3f, light: vec3f, distanceKm: f32) -> vec4f {
   cloud += vec3f(.025,.066,.134)*exp(-abs(s)*8.);
   cloud += earthSun(s)*pow(sat(dot(rd,light)),15.)*earthDay(s + .09)*.36*(1. - a*.72);
   cloud += vec3f(.29,.353,.38)*pow(1. - mu,3.)*earthDay(s);
+  cloud += earthSun(s)*silver*(.46+.88*pow(sat(dot(rd,light)),5.))*earthDay(s+.036);
   return vec4f(cloud,a);
 }
 
@@ -199,10 +202,15 @@ fn earthDeck(n: vec3f, rd: vec3f, light: vec3f, distanceKm: f32) -> vec4f {
 // towards the light estimates which edges emerge from the larger cloud.
 fn puff(p: vec3f, h: f32, cover: f32, sharp: f32) -> f32 {
   let mass: f32 = .72*noise(p*.147 + vec3f(12.6)) + .28*noise(p*.239);
-  let core: f32 = .51*cover + .81*mass + .086;
-  let body: f32 = smoothstep(1.45,2.65,h)*(1. - smoothstep(3.5,6.7 + cover*5.,h));
-  let billow: f32 = .72*noise(p*.385 + vec3f(mass*1.7)) + .28*noise(p*.943 + vec3f(mass*2.));
-  return body*smoothstep(.596,.928,core + (.12 + .34*sharp)*(billow - .5));
+  // Vary the top of each updraft independently of the broad weather
+  // field. Narrow the density ramp at the top without adding march steps.
+  let roll = noise(p*.385 + vec3f(mass*1.7));
+  let billow = noise(p*1.17 + vec3f(mass*2.+.81*roll));
+  let top = min(11.2,5.5 + cover*5. + 3.7*(roll-.5) + 1.6*(mass-.5));
+  let body = smoothstep(1.45,2.35,h)*(1.-smoothstep(top-2.1,top+.8,h));
+  let core = .51*cover + .81*mass + .095;
+  let detail = (.23+.14*sharp)*(roll-.5) + (.058+.128*sharp)*(billow-.5);
+  return body*smoothstep(.629,.844,core + detail);
 }
 
 fn earthCloudVolume(up: vec3f, rd: vec3f, light: vec3f, height: f32, a: f32, b: f32) -> vec4f {
@@ -239,20 +247,25 @@ fn earthCloudVolume(up: vec3f, rd: vec3f, light: vec3f, height: f32, a: f32, b: 
     let pos: vec3f = point + rd*t;
     let h: f32 = length(pos) - earthR;
     let n: vec3f = normalize(pos);
-    let cover: f32 = select(textureSampleLevel(map10,globe,startUV + deltaUV*(offset/15.),0.).r,weather(n,0.),polar);
-    if((h>=6.7 + 5.*cover || h<=1.45)){
+    var cover: f32;
+    if(polar){cover = weather(n,0.);}
+    else{cover = textureSampleLevel(map10,globe,startUV + deltaUV*(offset/15.),0.).r;}
+    if(h>=8.95 + 5.*cover || h<=1.45){
       continue;
     }
     var p: vec3f = pos + vec3f(.018,0.,.012)*uFrame.time;
-    var d: f32 = puff(p,h,cover,sharp);
+    // Soften the far end of the finite march at grazing angles.
+    let d = puff(p,h,cover,sharp)*(1.-smoothstep(28.,36.,t-a));
     if(d<.006){
       continue;
     }
     let s: f32 = dot(n,light);
     let sh: f32 = puff(p + 1.72*light,h + 1.72*s,cover,sharp);
     let amb: f32 = smoothstep(1.4,8.,h);
-    let edge: f32 = front*(1. - d)*exp(-sh*5.);
-    let illum: f32 = exp(-2.85*sh)*(.28 + .52*amb + front*.21) + edge*.79;
+    let edge = (1.-d)*exp(-sh*5.);
+    let silver = edge*front*(.49+.93*trans);
+    let bounce = (.09+.095*amb)*(1.-exp(-sh*3.))*d;
+    let illum = exp(-3.1*sh)*(.25+.53*amb+front*.19)+silver+bounce;
     var rgb: vec3f = vec3f(.279,.373,.516)*(.71 + amb*.54) + earthSun(s)*illum;
     rgb = mix(vec3f(.044,.07,.116)*(.6 + amb),rgb,earthDay(s + .028));
     let alpha: f32 = 1. - exp(-1.3*d*stride*width);
@@ -267,12 +280,16 @@ fn earthCloudVolume(up: vec3f, rd: vec3f, light: vec3f, height: f32, a: f32, b: 
   // Keep fine wisps on a continuous shell. Projecting onto the sampled
   // depth of each cloud stretches them across gaps between cloud banks.
   var p: vec3f = point + rd*(a + span*.34) + vec3f(.018,0.,.012)*uFrame.time;
-  let turbulence: f32 = fbm(p*.69);
-  let fleck: f32 = fbm(p*2.48 + vec3f(1.15*turbulence));
-  let billow: f32 = .63*(turbulence - .5) + .37*(fleck - .5);
+  let turbulence = fbm(p*1.18);
+  let curl = p*4.13 + vec3f(2.2*turbulence);
+  let fleck = .63*noise(curl)+.26*noise(curl.yzx*2.36)+.11*noise(curl.zxy*5.2);
+  let relief = fleck-noise(curl+light*.64);
+  let billow = .42*(turbulence-.5)+.58*(fleck-.5);
   let fringe: f32 = smoothstep(0.,.21,opacity)*(1. - smoothstep(.63,1.,opacity));
-  color *= 1. + billow*(.34 + .41*fringe);
-  return vec4f(color,sat(opacity + fringe*billow*.65));
+  let side = 1.-abs(dot(rd,light));
+  color *= 1. + billow*(.45+.66*fringe) + .36*side*relief;
+  color += vec3f(.068,.093,.123)*fringe*(.54+billow)*earthDay(dot(up,light));
+  return vec4f(color,sat(opacity + fringe*billow*1.14));
 }
 
 fn earthClouds(c: vec3f, rd: vec3f, up: vec3f, light: vec3f, height: f32, limit: f32, beam: ptr<function,vec3f>) -> vec3f {

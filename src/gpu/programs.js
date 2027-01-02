@@ -4,13 +4,13 @@ import {satelliteGains} from '../terrain.js'
 
 const rocks='mercury moon mars craters'
 const rings='saturn saturn-rings neptune uranus'
-const giants=rings+' jupiter saturn-clouds neptune-clouds uranus-clouds'
+const giants=rings+' jet-deck jupiter saturn-clouds neptune-clouds uranus-clouds'
 const terrain='ground landing '
 const modules={
   title:'title',mip:'mip',bloom:'bloom',cabin:'cabin',wreck:'wreck',ice:'ice',
   stars:'starfield',sky:'galaxy-sky',resolve:'sky glass jupiter-resolve',
   galaxy:'sky galaxy',solar:'sky solar-bake',lite:'sky lite',
-  earthField:'sky earth-field',marsField:'sky mars-field',
+  jetField:'sky jet-field',regolith:'sky regolith',earthField:'sky earth-field',marsField:'sky mars-field',
   venusField:'sky venus-rock',moonField:'sky satellite-field',
   visibility:'sky ray saturn venus sun halo visibility',
   rockyDisk:'sky ray hit '+rocks+' rockyDisk',
@@ -38,18 +38,18 @@ const noise=['randMap']
 const bindings={
   mip:['sourceImage'],bloom:['sourceImage','fineImage'],cabin:['sceneColor'],ice:['randomMap'],
   stars:['dust'],sky:['survey','dust'],resolve:['randMap','sceneColor','historyColor','bloomColor'],
-  galaxy:noise,solar:noise,lite:noise,earthField:noise,marsField:noise,venusField:noise,moonField:noise,
+  galaxy:noise,solar:noise,lite:noise,jetField:noise,regolith:noise,earthField:noise,marsField:noise,venusField:noise,moonField:noise,
   visibility:['map0','map2','randMap','solarMap'],
   rockyDisk:['map1','map4','map9','mercuryDEM','randMap','terrainMap','intersections'],
   venusDisk:['map2','randMap','intersections'],
-  giantDisk:['map5','map6','map7','randMap','intersections'],
+  giantDisk:['map5','map6','map7','jetMap','randMap','intersections'],
   outerDisk:['randMap','intersections'],
   rings:['map4','randMap','intersections','exterior'],
   earth:['map3','map8','map10','randMap','terrainMap','intersections','exterior'],
-  rock:['map0','map1','map4','map9','mercuryDEM','randMap','terrainMap','blockMap','intersections','exterior'],
+  rock:['map0','map1','map4','map9','mercuryDEM','randMap','terrainMap','blockMap','regolithMap','intersections','exterior'],
   moon:['randMap','terrainMap','blockMap','intersections','exterior'],
   venus:['map2','randMap','terrainMap','venusRock','exterior'],
-  storm:['map5','map6','map7','randMap','exterior'],
+  storm:['map5','map6','map7','jetMap','randMap','exterior'],
   plunge:['randMap','solarMap','exterior'],finish:['randMap','exterior']
 }
 const sources=new Map()

@@ -43,7 +43,7 @@ test('The two observing views start fully dark-adapted and allow immediate fligh
     assert.equal(f.phase,'free')
     assert.equal(f.body,bodies[3])
     assert.equal(sunlightAt(f).light,0)
-    assert.ok(new LightMeter().update(f,.625,16/9,0).starlight>.95)
+    assert.ok(new LightMeter().update(f,0).starlight>.95)
     const start=f.pos
     for(let i=0;i<120;i++)f.step(1/60,{thrust:1})
     assert.ok(dot(sub(f.pos,start),direction)>0)

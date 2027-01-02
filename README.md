@@ -13,6 +13,10 @@ pnpm dev --local
 
 打开 [SolBound](http://127.0.0.1:5173/)，按 **M** 选择目的地。也可以直接试飞 [朝日升空](http://127.0.0.1:5173/?trial=earth&start=sunward&mode=balanced)、[土星穿环](http://127.0.0.1:5173/?approach=saturn&start=rings&mode=balanced) 或 [木卫二冰谷](http://127.0.0.1:5173/?trial=europa&mode=lite)。
 
+材质试飞　[地球海面](http://127.0.0.1:5173/?trial=earth&lat=-20&lon=-25&mode=balanced) · [月面岩屑](http://127.0.0.1:5173/?surface=moon&mode=balanced) · [土卫二冰原](http://127.0.0.1:5173/?trial=enceladus&mode=balanced) · [木星穿云](http://127.0.0.1:5173/?approach=jupiter&start=entry&mode=balanced) · [太阳](http://127.0.0.1:5173/?approach=sun&mode=balanced) · [固定机位回放](LIGHTING.md#全星系材质试验)
+
+巨行星进近　[木星大红斑](http://127.0.0.1:5173/?approach=jupiter) · [土星环](http://127.0.0.1:5173/?approach=saturn) · [天王星极区](http://127.0.0.1:5173/?approach=uranus) · [海王星暗斑](http://127.0.0.1:5173/?approach=neptune)
+
 游戏仅使用 WebGPU。请开启硬件加速，通过本机地址或 HTTPS 访问。局域网 IP 的普通 HTTP 地址无法使用 WebGPU。运行本地开发服务后可[逐条检查渲染管线](http://127.0.0.1:5173/tools/flight-bench.html?case=pipelines)。
 
 | 按键 | 操作 |

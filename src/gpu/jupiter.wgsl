@@ -59,6 +59,11 @@ fn jupiterJets(in_c: vec3f, geo: vec3f, q: vec3f, footprint: f32) -> vec3f {
       var p: vec3f = vec3f(v*vec2f(4.1,5.1),5.7 + shear.y);
       let swirl: f32 = jetThreads(p,width*(1. + .39*smoothstep(.35,1.,r)));
       jet = mix(jet,swirl,1. - smoothstep(.5,1.68,length(displaced)));
+      // A pale, shredded collar surrounds the rust-coloured centre.
+      let rim = length(displaced)+.12*swirl;
+      let collar = exp(-pow(abs(rim-1.03)*8.,2.));
+      c += vec3f(.16,.163,.134)*collar*close*(.69+.98*swirl);
+      c *= 1.-.18*close*exp(-rim*rim*5.);
     }
   }
   c += (c*.41 + vec3f(.145,.18,.202))*jet*close;
@@ -87,22 +92,29 @@ fn jupiterOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
   let parts2 = rot(-spotCenter.y)*geo.yz;
   geo.y = parts2.x;
   geo.z = parts2.y;
-  let uv: vec2f = sphereUV(geo) + vec2f(spotCenter.x/(2.*PI),0.);
+  // Displace the broad colour map with the finer currents. This
+  // breaks up compression blocks without sharpening their outlines.
+  let footprint = px/sqrt(max(.09,mu));
+  let flowUV = vec2f(4.*sphereUV(geo).x,geo.y*1.72);
+  let drift = textureSampleLevel(jetMap,tiled,flowUV,log2(max(.001,footprint/66.))).xw;
+  let warp = (drift-vec2f(.5))*(1.-smoothstep(82.,263.,footprint))*(1.-smoothstep(.74,.92,abs(geo.y)));
+  let uv = sphereUV(geo)+vec2f(spotCenter.x/(2.*PI),0.)+warp*vec2f(.0024,.0032);
   let w: f32 = f32(vec2i(textureDimensions(map5,0)).x);
   let lod: f32 = max(0.,log2(max(.001,px*w/(439264.*max(.18,mu)))));
   let map: vec3f = textureSampleLevel(map5,globe,uv,lod).rgb;
   let soft: vec3f = textureSampleLevel(map5,globe,uv,lod + 2.65).rgb;
   // Retain the blue-grey shadows of the white zones while deepening the
   // rust-coloured belts. Match the contrast across the preview and HD mips.
-  var c: vec3f = map + (map - soft)*.9;
-  c = (c - vec3f(.68))*1.32 + vec3f(.64);
+  var c: vec3f = map + (map - soft)*.43;
+  c = (c - vec3f(.68))*1.24 + vec3f(.55);
   let rust: f32 = smoothstep(.028,.235,map.r - map.b);
   c *= mix(vec3f(.94,.99,1.),vec3f(1.03,.90,.77),rust);
   c = clamp(c,vec3f(.105),vec3f(1.));
-  // Kilometres per sample, including foreshortening. Limit the bandwidth
-  // even on a high-DPI display so fine strands don't outrun the base map.
-  let footprint: f32 = max(px,dist*.00155)/sqrt(max(.09,mu));
   c = jupiterJets(c,geo,q,footprint);
+  var beam = light*uFrame.jupiterAxes;
+  let localSun = rot(-spotCenter.y)*beam.yz;
+  beam = vec3f(beam.x,localSun);
+  c = jetCirrus(c,geo,beam,footprint,69911.,1.72,rust,.57+.35*rust,vec3f(1.,.94,.83));
   if((footprint<56. || dist<4600.)){
     // A second deck 30 km higher. Project along the actual line of sight,
     // including on grazing passes where the parallax is strongest.
@@ -134,6 +146,24 @@ fn jupiterOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
     let blend: f32 = 1. - smoothstep(3.,56.,footprint);
     c *= 1. + blend*(cover + relief)*.69;
     c += blend*vec3f(.23,.245,.26)*smoothstep(.11,.37,cover);
+  }
+  // Wind up the small weather structures around the Great Red Spot.
+  let pos = spotPosition(q);
+  let r2 = dot(pos,pos);
+  if(q.z>0. && r2<2.89){
+    let curl = jetNoise(vec3f(pos*4.8,11.),footprint/1190.);
+    let spiral = rot(-3.7/(.85+r2)+.18*curl-.002*uFrame.time)*pos;
+    let uvStorm = spiral*vec2f(.31,.26)+vec2f(.36,.63);
+    let g = jetSample(uvStorm,.004*(light*uFrame.jupiterAxes).xy,log2(max(.001,footprint/21.)));
+    let small = jetSample(spiral*.83+vec2f(.21,.48),.004*beam.xy,log2(max(.001,footprint/7.)));
+    let strands = (small.x-.5)*.46+.21*(small.y-.23)+.22*small.w;
+    let radial = sqrt(r2)+.18*(g.x-.5)+.072*curl;
+    let collar = exp(-abs(radial-.96)*15.);
+    let streak = jetNoise(vec3f(radial*36.,spiral*3.8),footprint/170.);
+    let ochre = mix(vec3f(.47,.126,.068),vec3f(1.,.662,.347),sat(g.x+.4*streak+.26*curl));
+    let storm = mix(c,ochre,.55*(1.-smoothstep(.6,1.04,radial)));
+    c = mix(c,storm*(.81+.27*g.x+.26*g.z+.23*streak+strands)+vec3f(.36,.34,.29)*collar,
+      (1.-smoothstep(1.14,1.68,radial))*(1.-smoothstep(250.,840.,footprint)));
   }
   let day: f32 = pow(max(.0,L),.52);
   let sunset: f32 = smoothstep(-.115,.14,L);

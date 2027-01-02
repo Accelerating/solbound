@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight,bodies} from '../src/flight.js'
-import {Cockpit} from '../src/cockpit.js'
-import {dot,len,scale,add} from '../src/vector.js'
+import {Cockpit,SpeedLines} from '../src/cockpit.js'
+import {dot,len,scale,add,sub,norm} from '../src/vector.js'
 import {impactFrame} from '../src/terrain.js'
 
 const near=(a,b,tol=1e-9)=>assert.ok(Math.abs(a-b)<tol,`${a} differs from ${b}`)
@@ -101,4 +101,57 @@ test('Wrapped basin projection preserves the same global field at near and far o
       actual.forEach((a,i)=>near(Math.sin(a*Math.PI*2),Math.sin(expected[i]*Math.PI*2)))
     }
   }
+})
+
+// The third row of the camera-to-trail matrix is the flight direction in
+// camera coordinates. The other rows fix each lane to the same world ray.
+test('Speed lines track the same velocity through side, rear and rolled views',()=>{
+  const f=Flight.cruiseTrial(),lines=new SpeedLines()
+  const read=()=>lines.update(f,[f.right,f.up,f.forward])
+  const start=read()
+  near(start.warp,.8)
+  near(start.streakFrame[8],1)
+  f.rotate(Math.PI/2,0)
+  const side=read().streakFrame
+  near(side[2],-1)
+  near(side[8],0)
+  f.rotate(Math.PI/2,0)
+  near(read().streakFrame[8],-1)
+  f.rotate(-Math.PI,0,Math.PI/2)
+  const rolled=read().streakFrame
+  near(rolled[8],1)
+  near(Math.abs(rolled[1]),1)
+  near(rolled[0],0)
+  f.setCruise([0,0,0])
+  assert.equal(read().warp,0)
+})
+
+test('Speed lines include lateral thrust, reverse and drift even with a fixed camera',()=>{
+  const f=Flight.cruiseTrial(),lines=new SpeedLines()
+  f.forwardSpeed=-300000
+  f.sideSpeed=400000
+  f.drift=[0,120000,0]
+  f.speed=Math.hypot(500000,120000)
+  const {streakFrame:m}=lines.update(f,[f.right,f.up,f.forward])
+  near(m[2],400000/f.speed)
+  near(m[5],120000/f.speed)
+  near(m[8],-300000/f.speed)
+  f.setCruise([0,0,9000])
+  assert.equal(lines.update(f,[f.right,f.up,f.forward]).warp,0)
+})
+
+test('Speed lines follow guided displacement through freelook and manual takeover',()=>{
+  const f=new Flight(),lines=new SpeedLines()
+  f.guide(bodies[8])
+  for(let i=0;i<150;i++)f.step(1/60)
+  const prev=f.pos.slice()
+  f.step(1/60,{yaw:1.1,pitch:.25})
+  const travel=norm(sub(f.pos,prev))
+  const view=[f.right,f.up,f.forward]
+  const before=lines.update(f,view)
+  assert.ok(f.guided&&before.warp>0)
+  view.forEach((axis,i)=>near(before.streakFrame[i*3+2],dot(axis,travel)))
+  f.cancel()
+  const after=lines.update(f,view)
+  before.streakFrame.forEach((value,i)=>near(value,after.streakFrame[i]))
 })

@@ -84,7 +84,7 @@ fn neptuneOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
   let mu: f32 = sat(dot(n,-rd));
   let L: f32 = dot(n,light);
   let dist: f32 = length(uFrame.center[8] + n)*neptuneRadius;
-  let px: f32 = dist*max(.00108,2.*uFrame.fov/uFrame.size.y)/sqrt(max(.08,mu));
+  let px: f32 = dist*(2.*uFrame.fov/uFrame.size.y)/sqrt(max(.08,mu));
   let geo: vec3f = vec3f(q.x,dot(n,uFrame.neptunePole),dot(n,cross(uFrame.neptuneAxes[0],uFrame.neptunePole)));
   var p: vec2f = vortexCoord(q);
   let gate: f32 = select(0.,1. - smoothstep(1.03,1.76,length(p)),q.z>0.);
@@ -174,8 +174,22 @@ fn neptuneOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
       cover += resolveIce*(.15 + front*.45)*(spume + .6*rim + .52*mist);
     }
   }
-  cover = max(0.,cover);
-  cover = 1. - exp(-1.32*cover);
+  // Wind shears bright filaments away from the dark vortex rim.
+  let collar = gate*exp(-abs(r-.99+.12*spiral)*8.);
+  c *= 1.-.14*core*(1.-smoothstep(70.,204.,px));
+  let east = uFrame.neptuneAxes[0];
+  let north = uFrame.neptunePole;
+  let frame = mat3x3f(east,north,cross(east,north));
+  let localCloud = (uFrame.neptuneAxes*upper)*frame;
+  c = jetCirrus(c*vec3f(.62,.776,.98),localCloud,light*frame,px,neptuneRadius,2.26,braid+flow,
+    .31+.56*collar+.45*front,vec3f(.792,.956,1.06));
+  cover = max(0.,cover+.29*collar*smoothstep(-.11,.31,spiral+braid));
+  // Break the crest into fine methane streaks above the dark oval.
+  let crestUV = vec2f(sphereUV(upper).x*3.,wave*3.8+.043*curl-.1*flow);
+  let crystals = textureSampleLevel(jetMap,tiled,crestUV,log2(max(.001,px/20.)));
+  let resolveCrest = 1.-smoothstep(88.,311.,px);
+  cover *= 1.+resolveCrest*(1.42*(crystals.x-.5)+.87*(crystals.z-.22));
+  cover = 1.-exp(-1.43*max(0.,cover));
   c = mix(c,vec3f(.962,1.,1.052),cover);
   let day: f32 = pow(sat(L),.51);
   let dusk: f32 = smoothstep(-.128,.165,L);

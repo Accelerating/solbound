@@ -47,7 +47,7 @@ fn uranusOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
   let mu: f32 = sat(dot(n,-rd));
   let L: f32 = dot(n,light);
   let dist: f32 = length(uFrame.center[7] + n)*uranusRadius;
-  let px: f32 = dist*max(.00091,2.*uFrame.fov/uFrame.size.y)/sqrt(max(.095,mu));
+  let px: f32 = dist*(2.*uFrame.fov/uFrame.size.y)/sqrt(max(.095,mu));
   let geo: vec3f = polarWeather(q);
   let uv: vec2f = sphereUV(geo);
   let lod: f32 = log2(max(1.,px*f32(vec2i(textureDimensions(map7,0)).x)/(2.*PI*uranusRadius)));
@@ -121,6 +121,10 @@ fn uranusOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
     c *= 1. + closeView*(.33*peak + .31*ridge + .65*sunward + .28*curl);
     c -= vec3f(.164,.111,.063)*closeView*smoothstep(-.1,.32,shadow - ridge - .24*peak);
   }
+  // Isolated methane-ice plumes break up the clear polar collar.
+  let collar = dustRing(band,.852,.024)+.48*dustRing(band,-.38,.027);
+  c = jetCirrus(c*vec3f(.81,.938,.972),upper,light*uFrame.uranusAxes,px,uranusRadius,2.55,wake+.6*roll,.08+.49*collar+.14*fronts,vec3f(.833,.989,1.));
+  cover *= 1.+.51*thread*(1.-smoothstep(31.,128.,px));
   c = mix(c,vec3f(.961,1.001,.984),1. - exp(-1.62*max(0.,cover)));
   let dusk: f32 = smoothstep(-.151,.206,L);
   let day: f32 = pow(.5*(L + sqrt(L*L + .0064)),.54)*smoothstep(-.226,.081,L)*uranusTransmission(q,light*uFrame.uranusAxes);

@@ -1,4 +1,4 @@
-import {sub,scale,dot,cross,norm,len,clamp,smooth,perpendicular} from './vector.js'
+import {add,sub,scale,dot,cross,norm,len,clamp,smooth,perpendicular} from './vector.js'
 
 import {localVector} from './ephemeris.js'
 
@@ -56,6 +56,28 @@ export class Cockpit {
       engines:[this.jet,this.wash,this.x,this.z],
       lamp:f.locked?0:this.lamp,
       seat:[this.lean,this.heave+compression,this.recoil]
+    }
+  }
+}
+
+// Transform camera rays into a frame whose positive Z is the flight path.
+// Carry its transverse axis through turns so freelook and roll only change
+// the projection of the same streaks.
+export class SpeedLines {
+  update(f,view){
+    if(!(f.speed>9000)||f.locked)return {warp:0}
+    const motion=f.guided?f.guideVelocity:
+      f.driveForward?add(f.cruiseVelocity(),f.drift):f.drift
+    if(!motion||!len(motion))return {warp:0}
+    const dir=norm(motion)
+    const axis=this.flight===f&&this.axis
+    const projected=axis&&sub(axis,scale(dir,dot(axis,dir)))
+    this.axis=projected&&len(projected)>.001?norm(projected):perpendicular(dir)
+    this.flight=f
+    const up=cross(this.axis,dir)
+    return {
+      warp:clamp(f.speed/900000),
+      streakFrame:view.flatMap(v=>[dot(v,this.axis),dot(v,up),dot(v,dir)])
     }
   }
 }

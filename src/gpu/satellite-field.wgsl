@@ -102,6 +102,19 @@ fn weathering(uv: vec2f) -> vec4f {
       }
     }
   }
+  // The relief tile stays untouched. Add paired fracture shoulders and
+  // secondary hairlines to the independent material tile only.
+  if(uFrame.moonId==10 || uFrame.moonId==13){
+    let broken = smoothstep(.19,.78,patchiness+.33*rubble);
+    let split = seam(dot(p,vec2f(8.,-11.))+.47*belt+.056*rubble);
+    let vein = bell(split*24.)*broken;
+    let shoulder = bell((split-.064)*35.)*broken;
+    let frost = smoothstep(.27,.61,belt+.39*silt);
+    let pack = select(.59,.96,uFrame.moonId==10);
+    seamMask = sat(seamMask+.78*vein*pack+.12*stones);
+    h += pack*(.22*shoulder-.34*vein)+.09*frost*chips2;
+    age = sat(age+.29*shoulder-.21*vein+.21*(frost-.5));
+  }
   let slope: vec2f = -vec2f(dpdx(h),dpdy(h))*.53;
   return vec4f(clamp(vec2f(.5) + slope,vec2f(0.),vec2f(1.)),seamMask,sat(age));
 }

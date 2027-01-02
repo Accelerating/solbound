@@ -720,6 +720,15 @@ export class Flight {
     this.bank=this.rollFrom(this.lateral)
     this.setPhase('orbit')
   }
+  // A clear flight path with room to coast and look around at speed.
+  static cruiseTrial(yaw=0,assisted=true){
+    const f=new Flight(assisted)
+    f.pos=[0,20000000,0]
+    f.refresh()
+    f.setCruise(scale(f.forward,720000))
+    f.rotate(yaw,0)
+    return f
+  }
   // Free flight in the Earth's umbra, far enough out to see past the limb.
   static earthShadow(assisted=true){
     const f=new Flight(assisted)
@@ -845,6 +854,16 @@ export class Flight {
     f.spotAngle=.64
     f.bank=1.24
     f.approachOrbit(0)
+    return f
+  }
+  // Matched viewpoints for inspecting ring shadows and panning into the Sun.
+  static saturnView(view,assisted=true){
+    const f=new Flight(assisted)
+    f.target=bodies[6]
+    f.pos=add(f.target.pos,scale(saturnSite(view==='winter'?-32:42,90),190000))
+    f.refresh()
+    const planet=norm(sub(f.target.pos,f.pos)),star=norm(sub(sun,f.pos))
+    f.orient(view==='sun'?star:view==='pan'?add(planet,star):planet,saturnAxes[1])
     return f
   }
   static ringApproach(assisted=true){

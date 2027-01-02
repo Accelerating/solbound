@@ -343,6 +343,16 @@ fn impactShade(point: vec2f, h: f32, sunDir: vec3f, rangeKm: f32, e: f32, macroS
   return mix(visibility,1.,overhead);
 }
 
+// Use the same wrapped origin as the large stones. Rotate the slope back
+// to the local tangent plane before lighting it. Filter grazing rays over
+// a wider footprint so distant fragments merge into the dust.
+fn regolithLayer(p: vec2f, tile: vec4f, lod: f32) -> vec4f {
+  let v = textureSampleLevel(regolithMap,tiled,tileUV(p,tile),max(0.,lod));
+  let axis = normalize(tile.zw);
+  let slope = mat2x2f(axis.x,-axis.y,axis.y,axis.x)*(v.xy*2.-vec2f(1.));
+  return vec4f(slope,v.z-.5,v.w);
+}
+
 fn impactSurface(in_rd: vec3f, in_axis: vec3f, in_light: vec3f, skyCol: vec3f, weight: f32, rangeKm: ptr<function,f32>) -> vec3f {
   let rd = in_rd;
   let axis = in_axis;
@@ -394,7 +404,7 @@ fn impactSurface(in_rd: vec3f, in_axis: vec3f, in_light: vec3f, skyCol: vec3f, w
   var gradient: vec2f = vec2f(left.x - right.x,bottom.x - top.x)/vec2f(e)*.5;
   let macroSlope: vec2f = vec2f(left.y - right.y,bottom.y - top.y)/vec2f(e)*.5;
   let cavity: f32 = (left.x + right.x + top.x + bottom.x)/e;
-  let ao: f32 = clamp(.98 - .39*cavity,.3,1.);
+  var ao: f32 = clamp(.98 - .39*cavity,.3,1.);
   let localLight: vec3f = light*localToWorld;
   let elevation: f32 = localLight.y + dot(localLight.xz,p)/localRadius;
   let night: bool = (lunar && elevation<-.065);
@@ -403,7 +413,14 @@ fn impactSurface(in_rd: vec3f, in_axis: vec3f, in_light: vec3f, skyCol: vec3f, w
   let source: vec3f = select(localLight,uFrame.moonAxes[2]*localToWorld,night);
   var visibility: f32 = impactShade(p,z,source,t,e,macroSlope,heights.y)*shipShadow(rd,select(light,uFrame.moonAxes[2],night),t);
   let uv: vec2f = sphereUV(select(select(radial,radial*uFrame.moonAxes,lunar),radial*uFrame.marsAxes,mars));
-  var col: vec3f = select(select(mercRock(uv,0.),moonRock(uv,0.),lunar),marsRock(uv,0.),mars);
+  var col: vec3f;
+  if(mars){
+    col = marsRock(uv,0.);
+  }else if(lunar){
+    col = moonRock(uv,0.);
+  }else{
+    col = mercRock(uv,0.);
+  }
   var large: vec4f = textureSampleLevel(terrainMap,tiled,tileUV(projected,uFrame.impactTile[0]),max(0.,l + 2.55));
   let hills: vec4f = textureSampleLevel(terrainMap,tiled,tileUV(projected,uFrame.impactTile[1]),max(0.,l + 6.5));
   let small: vec4f = textureSampleLevel(terrainMap,tiled,tileUV(projected,uFrame.impactTile[2]),max(0.,l + 10.6));
@@ -444,11 +461,38 @@ fn impactSurface(in_rd: vec3f, in_axis: vec3f, in_light: vec3f, skyCol: vec3f, w
         gradient += vec2f(fines.b - .45,grit.b - .45)*(.57*close);
       }
     }
+    if(uFrame.regolithReady!=0){
+      let grazing = max(.14,abs(ray.y+dot(gradient,ray.xz))*inverseSqrt(1.+dot(gradient,gradient)));
+      let filterLod = l-.5*log2(min(grazing,1.));
+      let flakes = regolithLayer(projected,uFrame.impactTile[3],filterLod+13.1);
+      var chips = vec4f(0.);
+      if(filterLod < -11. && uFrame.cloudDetail>0.){
+        chips = regolithLayer(projected,uFrame.impactTile[4],filterLod+16.5)
+          *(1.-smoothstep(-13.,-11.,filterLod))*uFrame.cloudDetail;
+      }
+      // The fine mantle covers loose fragments on flat ground. Exposed
+      // basalt, bare minerals and lunar ejecta carry different contrasts.
+      let bare = max(outcrop,face*.65);
+      let dust = select(select(.56,.38,lunar),.32*(1.-small.b),mars);
+      let strength = close*mix(dust,.86,bare)*(1.-.72*frost);
+      let detail = flakes*(.45+.55*bare)+chips*.78;
+      gradient += detail.xy*strength;
+      ao *= 1.-.51*detail.w*strength;
+      let tint = select(select(vec3f(.87,.66,.48),vec3f(.74,.78,.83),lunar),vec3f(.71,.84,.95),mars);
+      col *= vec3f(1.-.38*detail.w*strength)+tint*(detail.z*strength);
+    }
   }
   let n: vec3f = normalize(radial + localToWorld*vec3f(gradient.x,0.,gradient.y));
   col *= .93 + .07*ao;
   let earthVisibility: f32 = mix(mix(.32,1.,visibility),1.,smoothstep(-.135,-.065,elevation));
-  var lit: vec3f = select(select(mercLight(col,n,rd,light,elevation,visibility,ao),moonLight(col,n,rd,light,radial,visibility,earthVisibility,ao),lunar),marsLight(col,n,radial,rd,light,visibility,ao),mars);
+  var lit: vec3f;
+  if(mars){
+    lit = marsLight(col,n,radial,rd,light,visibility,ao);
+  }else if(lunar){
+    lit = moonLight(col,n,rd,light,radial,visibility,earthVisibility,ao);
+  }else{
+    lit = mercLight(col,n,rd,light,elevation,visibility,ao);
+  }
   lit += localLamps(rd,n,t,col*ao);
   return mix(lit,orbitColor,distant);
 }

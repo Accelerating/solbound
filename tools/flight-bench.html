@@ -6,7 +6,8 @@
 <canvas></canvas>
 <pre>Loading flight…</pre>
 <script type="module">
-import {Flight,bodies} from '/src/flight.js'
+import {galacticAxes} from '/src/starfield.js'
+import {Flight,bodies,add,scale,earthSite} from '/src/flight.js'
 import {createRenderer} from '/src/gpu/render.js'
 
 const params=new URLSearchParams(location.search)
@@ -29,6 +30,7 @@ const frame=()=>new Promise(requestAnimationFrame)
 const routes={
   // Start tick, ticks per draw, frames. The same simulation time is
   // covered even if the machine cannot draw in real time.
+  cruise:[0,0,60,()=>Flight.cruiseTrial((Number(params.get('yaw'))%360||0)*Math.PI/180)],
   earth:[864,1,120,()=>{const f=new Flight();f.guide();return f}],
   saturn:[660,4,120,()=>Flight.ringApproach()],
   europa:[660,6,120,()=>Flight.satelliteApproach(bodies[10])],
@@ -60,6 +62,46 @@ async function nextFrame(begin,diagnose,queue){
 
 const passes={0:Flight.solarApproach,5:Flight.stormApproach,6:Flight.ringApproach,
     7:Flight.uranusApproach,8:Flight.neptuneApproach}
+
+// A repeatable low pass for material comparisons. Hold the clock and pose
+// fixed so texture filtering, shadows and surface scale can be judged together.
+function surface(body){
+  if(!body||body.fatal)throw Error('Choose a landable body')
+  const height=Number(params.get('height')??12)
+  if(!(height>=0&&height<=5000))throw Error('Height must be 0–5000 metres')
+  let site=null
+  if(params.has('lat')||params.has('lon')){
+    const coordinate=key=>params.get(key)?.trim()?Number(params.get(key)):NaN
+    site=body.id===3&&earthSite(coordinate('lat'),coordinate('lon'))
+    if(!site)throw Error('Specify a valid Earth latitude and longitude')
+  }
+  return [0,0,60,()=>{
+    const f=Flight.trial(body,true,site)
+    f.pos=add(body.pos,scale(f.normal,body.r+height/1000))
+    f.refresh()
+    f.rotate(.55,height>1500?0:-.42)
+    return f
+  }]
+}
+
+// Freeze a point on a guided approach without changing its orientation.
+function still(body){
+  // Compare the same Saturn cloud lighting at a fixed position while panning.
+  if(body?.id===6&&params.has('view')){
+    const view=params.get('view')
+    if(!['north','winter','sun','pan'].includes(view))throw Error('Unknown Saturn view')
+    return [0,0,60,()=>Flight.saturnView(view)]
+  }
+  if(params.get('view')==='galaxy')return [0,0,60,()=>{
+    const f=Flight.earthShadow(true)
+    f.orient(galacticAxes[2],[0,1,0])
+    return f
+  }]
+  if(!passes[body?.id])throw Error('Choose the Sun or a giant planet')
+  const seconds=Number(params.get('seconds')??3)
+  if(!(seconds>=0&&seconds<=45))throw Error('Choose 0–45 seconds')
+  return [Math.round(seconds*60),0,60,passes[body.id]]
+}
 
 function survey(body){
   if(!body)throw Error('Specify body by English name')
@@ -157,7 +199,9 @@ async function replay(){
   let interrupted=false
   document.addEventListener('visibilitychange',()=>{interrupted=true},{once:true})
   const body=bodies.find(b=>b.en.toLowerCase()===params.get('body'))
-  const [start,stride,count,spawn]=key==='survey'?survey(body):routes[key]
+  const fixed={surface,still,survey}
+  if(!Object.hasOwn(fixed,key)&&!Object.hasOwn(routes,key))throw Error('Unknown replay')
+  const [start,stride,count,spawn]=Object.hasOwn(fixed,key)?fixed[key](body):routes[key]
   const f=spawn().startClock()
   const step=()=>{
     if(!f.hasTerrain&&f.nearGround)draw.prepareGround(f)

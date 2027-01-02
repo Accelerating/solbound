@@ -281,7 +281,10 @@ fn giantClouds(backdrop: vec3f, rd: vec3f, sunlight: vec3f) -> vec3f {
         continue;
       }
     }
-    let field: vec3f = select(select(vec3f(select(jovianWeather(km),saturnWeather(km),saturn),0.),methaneWeather(km),neptune),km,uranus);
+    var field = km;
+    if(jupiter){field = vec3f(jovianWeather(km),0.);}
+    else if(saturn){field = vec3f(saturnWeather(km),0.);}
+    else if(neptune){field = methaneWeather(km);}
     var d: f32 = giantSample(field,z,stepKm,front);
     if(cavity>0.){
       d = mix(d,(d + .39*max(0.,billow - .41))*wallMask,cavity);
@@ -326,6 +329,12 @@ fn giantClouds(backdrop: vec3f, rd: vec3f, sunlight: vec3f) -> vec3f {
     // Reuse the optical depth to the sun at each march point. Dense
     // cores receive diffuse light from the decks below the shaft.
     let thin: f32 = exp(-d*5.);
+    // Light escaping a thin sun-facing edge is cooler on methane ice.
+    // Reuse both optical depths, without another density march.
+    let crest = thin*(1.-thin)*4.*exp(-1.25*shadow);
+    let scattering = select(vec3f(.51,.78,1.),vec3f(1.,.846,.65),gas);
+    lit += solar*scattering*crest*(.16+.39*forward);
+    lit *= 1.-.16*(1.-thin)*(1.-exp(-shadow));
     let beam: f32 = exp(-1.41*shadow)*(.19*halo + 1.27*forward);
     let bounce: vec3f = mix(sand,ice,.27)*(.21 + .08*halo)*(1. - thin);
     lit += solar*(ice*beam*(.42 + .92*thin) + bounce);

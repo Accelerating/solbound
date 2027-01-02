@@ -1,6 +1,12 @@
 fn satRead(uv: vec2f, i: i32, lod: f32) -> f32 {
   if(i!=0){
-    return select(textureSampleLevel(terrainMap,tiled,uv,max(0.,lod)).b,localTexel(uv).b,lod<-.8);
+    if(lod<-.8){
+      let dim = vec2f(textureDimensions(terrainMap,0));
+      let q = fract(uv)*dim-vec2f(.5);
+      let center = (floor(q)+vec2f(1.))/dim;
+      return patchHeight(textureGather(2,terrainMap,tiled,center),fract(q));
+    }
+    return textureSampleLevel(terrainMap,tiled,uv,max(0.,lod)).b;
   }
   if(lod<.01){
     return localHeight(uv);
@@ -195,7 +201,8 @@ fn satGradient(p: vec3f, w: vec3f, x: vec3f, y: vec3f, t: f32, height: ptr<funct
   let pixel: f32 = t*2.*uFrame.fov/uFrame.size.y;
   // Reuse the centre samples as the shadow origin. The cut contributes
   // to height only, since satGeology already supplies its slope.
-  (*height) = select(0.,iceCut(p,t),uFrame.nearID==10);
+  (*height) = 0.;
+  if(uFrame.nearID==10){ (*height) = iceCut(p,t); }
   var sum: vec3f = vec3f(0.);
   for(var i=0; i<5; i++){
     let end: f32 = cutoffs[i];
@@ -332,7 +339,8 @@ fn satSurface(in_rd: vec3f, in_ray: vec3f, in_p: vec3f, in_sunDir: vec3f, in_t: 
   if(uFrame.nearID!=12){
     regional = satGeology(uFrame.nearID,landscape*radial,sunDir,t,sat(-dot(ray,radial)),&reliefLight,&emission,&iceSlope);
   }
-  var h: f32 = select(0.,satGround(p,w,t),uFrame.nearID==12);
+  var h = 0.;
+  if(uFrame.nearID==12){ h = satGround(p,w,t); }
   let lake: bool = (uFrame.nearID==12 && h<0.);
   var slope = vec3f(0.);
   if(!lake){ slope = satGradient(p,w,east,north,t,&h); }
@@ -412,6 +420,12 @@ fn satSurface(in_rd: vec3f, in_ray: vec3f, in_p: vec3f, in_sunDir: vec3f, in_t: 
   let backlight: f32 = pow(sat(dot(ray,light)),4.);
   let reflection: vec3f = reflect(ray,normal);
   let parentDisc: f32 = smoothstep(.83,.995,dot(reflection,giant))*diffusePhase(giant,light);
+  // Broaden the scatter under a frost crust. In a fresh cut the red
+  // channel is absorbed first, leaving a narrow blue transmitted edge.
+  let icePath = resolved*smoothstep(.12,.81,crack+.32*length(micro));
+  let lip = smoothstep(.04,.28,length(micro))*(1.-icePath)*resolved;
+  let through = exp(-vec3f(2.64,1.07,.45)*(.42+icePath+.65*side));
+  let transmitted = through*(.18+.42*backlight+.18*side)*icePath*day*ao;
   var albedo: vec3f;
   var col: vec3f;
   if(uFrame.nearID==11){
@@ -432,6 +446,10 @@ fn satSurface(in_rd: vec3f, in_ray: vec3f, in_p: vec3f, in_sunDir: vec3f, in_t: 
     let crust: f32 = sat(.44 + .75*weather + .41*grain + .55*(flow - .5) - .52*crack);
     let molten: f32 = smoothstep(.32,.86,pigment + .12*crack - .235*crust);
     let core: f32 = molten*smoothstep(.48,.93,pigment - .52*crust);
+    // Split the cooling rafts only where hot material is already present.
+    let ember = smoothstep(.24,.75,crack+.18*cinder)*smoothstep(.10,.49,pigment);
+    let skin = (1.-molten)*ember*(.76+.24*flow);
+    albedo *= 1.-.29*clinker*resolved;
     col = albedo*(ambient + diffuse*mix(vec3f(1.),vec3f(1.14,1.01,.87),resolved))*ao;
     var lava: vec3f = vec3f(1.62,.201,.019)*molten*(.52 + .46*flow) + vec3f(1.27,.662,.117)*core;
     lava += vec3f(.41,.076,.012)*pigment*pigment;
@@ -439,7 +457,7 @@ fn satSurface(in_rd: vec3f, in_ray: vec3f, in_p: vec3f, in_sunDir: vec3f, in_t: 
     // light reaches the cooler banks even on the night side.
     let pool: f32 = satSample(coord,w,4.).a;
     let spill: f32 = smoothstep(.07,.64,pool)*(1. - molten)*activeVent;
-    lava += vec3f(1.28,.55,.092)*core;
+    lava += vec3f(1.28,.55,.092)*core+vec3f(2.21,.385,.033)*skin;
     col += mix(sulfurGlow*emission,lava*activeVent,resolved);
     col += vec3f(.95,.258,.041)*spill*resolved*(.41 + .59*cinder)*ao;
   }else{
@@ -448,6 +466,11 @@ fn satSurface(in_rd: vec3f, in_ray: vec3f, in_p: vec3f, in_sunDir: vec3f, in_t: 
       let sand: f32 = sat(.43 + .66*grain + .75*weather);
       var beach: vec3f = mix(vec3f(.28,.124,.043),vec3f(.85,.514,.218),sand);
       beach = mix(beach,vec3f(.136,.079,.058),sat(wet*.81 + .6*crack));
+      // Dark saturated sediment gathers where the lake meets the shore.
+      let bank = exp(-abs(h)*248.)*resolved;
+      let cobble = smoothstep(.14,.56,crack+.27*grain)*resolved;
+      beach *= mix(vec3f(1.),vec3f(.46,.57,.64),bank);
+      beach = mix(beach,vec3f(.153,.097,.073)*(.86+.54*weather),cobble*.74);
       albedo = select(beach,vec3f(.028,.027,.031),lake);
       col = albedo*(.049 + day*(.31 + .65*diffuse))*ao*(.58 + .42*ao);
       if(lake){
@@ -465,7 +488,8 @@ fn satSurface(in_rd: vec3f, in_ray: vec3f, in_p: vec3f, in_sunDir: vec3f, in_t: 
         col += day*(reflected*(.082 + .97*fresnel) + vec3f(1.42,.829,.41)*highlight*shadow*sky);
         col += vec3f(.193,.116,.063)*wind*day*sat(6.*length(slope.xy));
       }else{
-        col += wet*day*vec3f(.31,.17,.067)*(.66*side + .38*spec);
+        col += max(wet,bank)*day*vec3f(.31,.17,.067)*(.66*side + .38*spec);
+        col += cobble*shadow*day*vec3f(.44,.29,.165)*pow(gloss,46.);
       }
     }else{
       if(uFrame.nearID==10){
@@ -483,7 +507,9 @@ fn satSurface(in_rd: vec3f, in_ray: vec3f, in_p: vec3f, in_sunDir: vec3f, in_t: 
         var fill: vec3f = mix(vec3f(.026,.031,.034)*resolved,europaWallLight,wall);
         fill += iceTransmission(wall,exposed,nl,backlight);
         col = albedo*(ambient + vec3f(diffuse) + day*fill)*ao;
-        let glassy: f32 = exposed*(1. - .7*powder);
+        let glassy = sat(exposed+.41*icePath)*(1.-.7*powder);
+        col *= vec3f(1.)-vec3f(.42,.21,.086)*icePath;
+        col += transmitted*(1.-.55*rust)+vec3f(.19,.235,.24)*lip*diffuse*ao;
         let glint: f32 = min(1.56,mineralGlint(normal,ray,light,.74 - .46*glassy));
         col += resolved*ao*(planetLight*parentDisc*(.19 + side)*glassy + vec3f(.47,.617,.74)*glint*day*shadow);
         col += vec3f(.049,.119,.168)*exposed*day*(1. - nl + .34*side)*ao*resolved;
@@ -504,7 +530,9 @@ fn satSurface(in_rd: vec3f, in_ray: vec3f, in_p: vec3f, in_sunDir: vec3f, in_t: 
         let scatter: f32 = (.23 + .57*wall + .17*side)*(1. - .57*nl);
         var fill: vec3f = mix(vec3f(.128,.215,.287),vec3f(.215,.322,.39),wall)*day;
         col = albedo*(ambient + fill*resolved + mix(vec3f(1.),vec3f(1.08,1.032,.986),resolved)*diffuse)*ao;
-        let clear: f32 = sat(deep + rift*.33);
+        let clear = sat(deep+rift*.33+.32*icePath);
+        col *= vec3f(1.)-vec3f(.56,.28,.14)*icePath;
+        col += transmitted*1.23+vec3f(.19,.248,.31)*lip*frost*diffuse*ao;
         let glint: f32 = min(1.8,mineralGlint(normal,ray,light,.77 - .43*clear));
         col += vec3f(.036,.156,.206)*day*scatter*(.45 + back + .28*rift)*ao*resolved;
         col += (iceTransmission(wall,clear,nl,back)*day + planetLight*parentDisc*clear*side + vec3f(.55,.69,.78)*glint*day*shadow)*resolved*ao;

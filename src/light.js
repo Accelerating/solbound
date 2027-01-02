@@ -80,17 +80,9 @@ export function sunlightAt(f){
   return {sun,radius,projected,skySun,light,gap,blocker,glint}
 }
 
-function inFrame(f,dir,extent,fov,aspect){
-  const z=dot(f.forward,dir)
-  const x=Math.atan2(Math.abs(dot(f.right,dir)),z)-Math.atan(fov*aspect)
-  const y=Math.atan2(Math.abs(dot(f.up,dir)),z)-Math.atan(fov)
-  const edge=Math.max(x,y)
-  return 1-smooth((edge+extent+.14)/(2*extent+.18))
-}
-
-// Let a bright parent filling the sky close the aperture even when the
-// local terrain is dark. Suppress hidden discs and views beneath Titan haze.
-export function parentMeter(f,sun,fov,aspect){
+// Parent light depends on phase and the local horizon, even when
+// the pilot is looking away from the parent.
+export function parentMeter(f,sun){
   const id=f.body.id===9?3:f.body.primary
   if(!id)return 0
   const parent=(f.world||bodies)[id]
@@ -100,35 +92,31 @@ export function parentMeter(f,sun,fov,aspect){
   const rise=Math.asin(clamp(dot(dir,f.normal),-1,1))+horizon
   const visible=smooth((rise+angle)/Math.max(.001,2*angle))
   const phase=.5-.5*dot(dir,sun)
-  return visible*inFrame(f,dir,angle,fov,aspect)*phase*smooth(angle/.52)
+  return visible*phase*smooth(angle/.52)
 }
 
 export class LightMeter {
-  update(f,fov,aspect,dt){
+  update(f,dt){
     const solar=sunlightAt(f)
-    const {light,radius,sun}=solar
+    const {light,sun}=solar
     const b=f.body
-    const facing=inFrame(f,sun,radius,fov,aspect)
     const limb=Math.asin(clamp(b.r/(b.r+f.alt)))
-    const view=inFrame(f,scale(f.normal,-1),limb,fov,aspect)
     const sunUp=dot(f.normal,sun)
     const air=b.id===12?1-smooth(f.alt/125):b.id===3?1-smooth(f.alt/72):b.id===4?1-smooth(f.alt/47):
       b.id===2?1-smooth(f.alt/145):f.deepAtmosphere?1-smooth(f.alt/460):0
-    // Suppress the photocell response to the sun inside dense clouds.
+    // Dense clouds still attenuate the direct beam on the cabin.
     const veil=b.id===2||b.id===12||f.deepAtmosphere?air:0
-    const direct=light*facing*(1-veil)*(.66+.34*smooth(radius/.09))
     // During an eclipse the sub-ship point can be in full daylight
     // geometrically while the only direct source is hidden.
     const daylight=solar.blocker&&solar.blocker!==b?light:1
     const phase=smooth((sunUp+.49)/1.34)*daylight
-    const reflected=view*smooth(limb/.56)*phase
-    const parent=parentMeter(f,sun,fov,aspect)*(1-veil)
+    const reflected=smooth(limb/.56)*phase
+    const parent=parentMeter(f,sun)*(1-veil)
     const ambient=Math.max(reflected,air*daylight*smooth((sunUp+.2)/.56),parent)
-    // Centre weighting keeps peripheral sunlight from darkening the
-    // whole sky as aggressively as looking straight at the photosphere.
-    const centre=smooth((dot(f.forward,sun)-.63)/.37)
-    const target=1.14-.15*ambient-(.203+.112*centre)*Math.sqrt(direct)
-    const stars=(1-.975*smooth(direct**.4/.83))*(1-.77*ambient)
+    // Meter the environment at the ship. Sun glare stays local to the
+    // solar disc, so a camera pan cannot change the rest of the sky.
+    const target=1.14-.15*ambient
+    const stars=1-.77*ambient
     // Dark adaptation is deliberately slower than adjusting to direct light.
     // Reset for a new flight, freeze in a menu, integrate by elapsed time.
     const fresh=this.flight!==f

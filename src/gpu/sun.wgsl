@@ -61,7 +61,11 @@ fn photosphere(n: vec3f, rd: vec3f, mu: f32) -> vec3f {
   var p: vec3f = q*114. + flow*.83;
   let eddy: f32 = fbm(p + vec3f(uFrame.time*.033)) - .5;
   light += (.41 + .32*hot)*eddy*(1. - smoothstep(.003,.016,footprint));
-  light += .42*solarCells(p + vec3f(eddy),w,footprint*114.);
+  let cellsWide = solarCells(p+vec3f(eddy),w,footprint*114.);
+  let contrast = 1.-smoothstep(.002,.013,footprint);
+  light += (.42+.16*contrast)*cellsWide;
+  // Faculae stand out around the foreshortened rim of the disc.
+  light += .145*hot*(1.-mu)*contrast*(1.-map.b);
   if(footprint<.003){
     let a: vec3f = q*685. + flow*2.3 + vec3f(eddy);
     let churn: f32 = fbm(a*1.4 + vec3f(uFrame.time*.22)) - .5;
@@ -135,7 +139,12 @@ fn solarArches(origin: vec3f, ray: vec3f, limit: f32) -> vec3f {
       let fibers: f32 = noise(vec3f(twist*97.,flow + layer,seed));
       let strands: f32 = fbm(vec3f(twist*33.,flow,seed + layer*.3));
       let glow: f32 = exp(-dist*5.)*(.16 + strands);
-      let fire: f32 = exp(-dist*10.)*smoothstep(.415,.74,strands + .46*(fibers - .5));
+      // Separate hot strands from the diffuse sheath only while an
+      // arch spans enough pixels. The braid follows each moving sheet.
+      let width = s*2.*uFrame.fov/(uFrame.size.y*min(shape.y,shape.z));
+      let braid = abs(twist-.94-.046*sin(flow*2.+4.*wave));
+      let core = exp(-braid*52.)*(1.-smoothstep(.013,.088,width));
+      let fire = exp(-dist*10.)*smoothstep(.415,.74,strands+.46*(fibers-.5))+.52*core*(.39+fibers);
       var fade: f32 = smoothstep(.035,.24,abs(incidence))*smoothstep(0.,.12,top);
       fade *= 1. - smoothstep(1.28,1.8,rim);
       fade *= smoothstep(0.,.025*shape.y,min(s,limit - s));

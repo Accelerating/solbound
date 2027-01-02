@@ -77,7 +77,7 @@ export function atlases(gpu){
     return mipmaps(tex)
   }
   let revision=0,cache,base=[],active=[],lite
-  let impacts=upload(previewRelief()),debris,worker
+  let impacts=upload(previewRelief()),debris,worker,regolith,materialJob
   const fields=new Map(),pending=new Map()
   function craters(){
     worker??=new Promise((resolve,reject)=>{
@@ -104,7 +104,14 @@ export function atlases(gpu){
   }
   function prepare(id){
     const work=[]
-    if(rocky(id))work.push(craters())
+    if(rocky(id)){
+      // Prepare geometry independently so a material failure cannot disable landing.
+      materialJob??=gpu.compile('regolith').then(()=>{
+        regolith=bake('regolith',1024,1024)
+        revision++
+      }).catch(error=>console.warn('Keeping base rock material',error))
+      work.push(craters(),materialJob)
+    }
     if(id===2||id===3||id===4||id>=10){
       if(!pending.has(id))pending.set(id,buildField(id))
       work.push(pending.get(id))
@@ -188,9 +195,10 @@ export function atlases(gpu){
     }
     f.bindTerrain(body,ground.sample)
   }
-  let dust,solarMap
+  let dust,solarMap,jetMap
   async function init(mode,f){
-    await Promise.all(['galaxy','solar'].map(gpu.compile))
+    await Promise.all(['galaxy','solar','jetField'].map(gpu.compile))
+    jetMap=bake('jetField',1024,1024).view
     dust=bake('galaxy',2048,512).view
     solarMap=bake('solar',2048,1024).view
     await Promise.all([install(mode),f.nearGround?prepare(f.body.id):null])
@@ -203,7 +211,8 @@ export function atlases(gpu){
     prepareGround(f)
   }
   function views(id){
-    const input={randMap:noise.view,randomMap:noise.view,dust,solarMap,survey:active[0].view,
+    const input={randMap:noise.view,randomMap:noise.view,dust,solarMap,jetMap,survey:active[0].view,
+      regolithMap:regolith?.view||impacts.view,
       terrainMap:impacts.view,blockMap:debris?.view||impacts.view,venusRock:fields.get(2)?.view||impacts.view}
     for(let i=1;i<active.length;i++)input[i===11?'mercuryDEM':'map'+i]=active[i].view
     if(id>=10&&fields.has(id))input.blockMap=fields.get(id).material.view
@@ -211,6 +220,6 @@ export function atlases(gpu){
     return input
   }
   return {init,prepare,request,install,views,prepareGround,
-    get ready(){return !!debris},
+    get ready(){return !!debris},get hasRegolith(){return !!regolith},
     get revision(){return revision},get earth(){return active[3].map}}
 }

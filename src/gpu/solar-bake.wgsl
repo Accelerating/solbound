@@ -42,7 +42,10 @@ fn granulation(uv: vec2f) -> f32 {
   let gap: f32 = sqrt(second) - sqrt(first);
   let lane: f32 = 1. - smoothstep(.0,.17,gap);
   let top: f32 = .61 + .33*(id - .5) - .28*first + .3*flow.x + .14*bend.x;
-  return sat(top + .12*exp(-abs(gap - .19)*10.) - .39*lane + .08*(noise(a*4.) - .5));
+  // The brightest rims sit just inside cool intergranular lanes.
+  let wall = exp(-abs(gap-.145)*15.);
+  let breakup = noise(a*4.)-.5;
+  return sat(top+.155*wall-.435*lane+breakup*(.085+.15*wall));
 }
 
 fn main() {
@@ -81,7 +84,11 @@ fn main() {
     var d: f32 = min(dist,1.85*length(foot - vec2f(-u*.33,.18)));
     d = min(d,2.45*length(foot + vec2f(u*.45,.12)));
     d *= 1. + .25*u + .59*(network - .5) + .45*(fibril - .5);
-    let penumbra: f32 = (1. - smoothstep(.28,.48,d))*(.63 - .52*fibril);
+    let fingers = .5+.5*cos(24.*rotAngle+9.*fibril+6.*dist);
+    let sheath = smoothstep(.09,.22,d)*(1.-smoothstep(.39,.64,d));
+    let penumbra = (1.-smoothstep(.26,.53,d))*(.69-.48*fibril+.18*(fingers-.5));
+    base += sheath*(.22*fingers-.12);
+    activity += .32*sheath*smoothstep(.41,.73,fibril);
     spot = max(spot,mix(penumbra,1.,1. - smoothstep(.105,.235,d)));
   }
   pixel = vec4f(sat(base),sat(activity),spot,granulation(uv));

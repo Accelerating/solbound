@@ -44,7 +44,10 @@ fn marsDust(col: ptr<function,vec3f>, slope: ptr<function,vec2f>, rock: vec3f, g
   let grains: f32 = (grit.b - .45)*.63 + (fines.b - .45)*.85;
   let wind: f32 = dot(uv,vec2f(17.,39.)) + 1.27*sin(dot(uv,vec2f(4.,3.))*2.*PI);
   let phase: f32 = 2.*PI*(wind + .25*sin(2.*PI*dot(uv,vec2f(7.,-1.))) + .19*grit.b);
-  let ripple: f32 = (1. - smoothstep(.00004,.00014,footprint))*(1. - block);
+  // Interrupt the regular bands over stony patches and deflate their
+  // contrast before a ripple approaches the pixel spacing.
+  let sand = (1.-block)*smoothstep(.24,.61,grit.b+.23*(rock.b-.45));
+  let ripple: f32 = (1. - smoothstep(.00004,.00011,footprint))*sand;
   let wave: f32 = sin(phase) + .24*sin(2.*phase);
   var dust: vec3f = mix((*col)*vec3f(.962,1.046,1.15),vec3f(.83,.875,.92),frost);
   var basalt: vec3f = mix(vec3f(.184,.134,.121),vec3f(.61,.405,.292),sat(rock.b*1.24));

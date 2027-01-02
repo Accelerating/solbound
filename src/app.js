@@ -106,6 +106,11 @@ if(trial){
   }
   // Direct surface links begin with the landing gear already settled.
   if(f.phase==='landed')f.step(8)
+}else if(skyView==='cruise'){
+  const yaw=Number(params.get('yaw'))
+  f=Flight.cruiseTrial(Number.isFinite(yaw)?yaw%360*Math.PI/180:0,options.assisted)
+}else if(/^saturn-(north|winter|pan|sun)$/.test(skyView)){
+  f=Flight.saturnView(skyView.slice(7),options.assisted)
 }else if(skyView==='galaxy'||skyView==='pole'){
   const [,pole,core]=galacticAxes
   f=Flight.earthShadow(options.assisted)

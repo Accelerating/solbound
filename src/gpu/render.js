@@ -7,7 +7,7 @@ import {impactFrame,earthWidths,venusWidths,satelliteTiles,openOcean} from '../t
 import {failure} from '../failure.js'
 import {LightMeter} from '../light.js'
 import {starCatalogue,galacticAxes} from '../starfield.js'
-import {Cockpit} from '../cockpit.js'
+import {Cockpit,SpeedLines} from '../cockpit.js'
 import {iceRows,ringDensity} from '../rings.js'
 import {sub,scale,dot,len,norm,cross,clamp,smooth,earthAxes,moonAxes,marsAxes,jupiterAxes,neptuneAxes,neptunePole,uranusAxes,saturnAxes,ringPosition,saturnEquator,saturnPole} from '../flight.js'
 
@@ -63,7 +63,7 @@ export async function createRenderer(canvas,initialFlight,{mode='balanced',mark,
   const {device,compile,uniforms,pass,draw,quad,submit}=gpu
   await compile('mip')
   const maps=atlases(gpu)
-  const meter=new LightMeter(),cockpit=new Cockpit(),history=new History(),resolution=new Resolution()
+  const meter=new LightMeter(),cockpit=new Cockpit(),lines=new SpeedLines(),history=new History(),resolution=new Resolution()
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const allowHDR=new URLSearchParams(location.search).get('hdr')!=='0'
   const catalogue=starCatalogue()
@@ -133,13 +133,14 @@ export async function createRenderer(canvas,initialFlight,{mode='balanced',mark,
     const forward=f.forward.map((v,i)=>v+(Math.random()-.5)*shake+buffeting*f.right[i])
     const view=[f.right,f.up,forward]
     const sample=history.sample(f,view,fov,w,h,dt,options.antialias!=='off'&&options.quality!=='low'&&!ice,maps.revision)
-    const light=meter.update(f,fov,width/height,advance)
+    const light=meter.update(f,advance)
     const local=v=>localVector(f.body,v)
     const normal=local(f.normal)
     const frame=(i,axes)=>i===id?axes:axes.map(v=>local(worldVector(f.world[i],v)))
     const ringLocal=localVector(f.world[6],sub(f.pos,f.world[6].pos))
     const values={
-      size:[w,h],fov,time:f.time,nearID:id,alt:f.alt,fall,flash,heat:f.heat,warp:clamp(f.speed/900000),
+      size:[w,h],fov,time:f.time,nearID:id,alt:f.alt,fall,flash,heat:f.heat,
+      ...lines.update(f,view),
       subpixel:sample?.shift||0,view:view.flatMap(local),groundX:scale(normal,f.body.r).map(x=>x%512),
       detail:pixels<850000?0:1,cloudDetail:fidelity,depthKm:f.depth,lightning:f.discharge,
       landingFrame:response.frame,engines:response.engines,searchlight:response.lamp,
@@ -150,7 +151,7 @@ export async function createRenderer(canvas,initialFlight,{mode='balanced',mark,
       crescent:[...local(light.glint),light.gap],sun:local(sub(f.world[0].pos,f.pos)),
       center:f.world.flatMap(b=>b.id===0&&light.projected?scale(local(light.sun),1/Math.sin(light.radius)):
         b===f.body&&f.hasTerrain?scale(normal,-1-f.alt/b.r):scale(local(sub(b.pos,f.pos)),1/b.r)),
-      impactReady:maps.ready,hdrScene:hdr,bloomActive:hdr,seat:response.seat,
+      impactReady:maps.ready,regolithReady:maps.hasRegolith,hdrScene:hdr,bloomActive:hdr,seat:response.seat,
       frame:view.flatMap(v=>galacticAxes.map(axis=>dot(v,axis))),lens:[fov*w/h,fov],
       previousFov:sample?.previousFov||0,previousView:sample?.rotation||identity.flat(),translation:sample?.translation||[0,0,0],
       strength:discharge?clamp((1050-f.alt)/670)*clamp((18-f.depth)/17):0,

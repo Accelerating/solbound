@@ -120,7 +120,11 @@ fn saturnRings(in_base: vec3f, rd: vec3f, closest: f32) -> vec3f {
     let grains: f32 = textureSampleLevel(randMap,tiled,point*.184,0.).r - .5;
     speck = mix(speck*.54 + .48*grains,speck,smoothstep(16.,440.,k));
   }
-  let lightness: f32 = .77 + .18*color + .19*(noise(vec3f(r*.00047,8.,0.)) - .5);
+  // Resolve narrow radial density waves inside the larger bands.
+  let fineBand = (noise(vec3f(r*.012,3.,29.))-.5)*(1.-smoothstep(11.,56.,width));
+  let broadBand = (noise(vec3f(r*.0027,17.,4.))-.5)*(1.-smoothstep(60.,235.,width));
+  let lightness = .77+.18*color+.19*(noise(vec3f(r*.00047,8.,0.))-.5)
+    +.21*fineBand+.16*broadBand;
   var shade: vec3f = mix(vec3f(.052,.058,.082),vec3f(.082,.072,.06),color);
   // Light reflected from the sunlit hemisphere onto the inner rings.
   let planetshine: f32 = diffusePhase(-normalize(p),light)/dot(p,p);

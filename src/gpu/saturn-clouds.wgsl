@@ -4,22 +4,22 @@ fn saturnWeather(km: vec3f) -> vec2f {
 }
 
 fn polarVortex(c: vec3f, q: vec3f, footprint: f32) -> vec3f {
-  let p: vec2f = q.xz;
-  let theta: f32 = atan2(p.y,p.x) + .0011*uFrame.time;
-  let r: f32 = length(p);
-  var edge: f32 = cos(wrap1(theta + PI/6.,PI/3.) - PI/6.)*r;
-  let width: f32 = footprint/820.;
-  let spiral: vec2f = rot(.52/(r + .063) - uFrame.time*.003)*p;
-  let eddy: f32 = jetNoise(vec3f(spiral*52.,1.2),width);
-  edge += eddy*.031;
-  let core: f32 = r + .006*eddy;
-  let outline: f32 = 1. - smoothstep(.213,.238,edge);
-  var region: vec3f = mix(c,vec3f(.39,.497,.475) + vec3f(eddy*.28),outline*.9);
-  region += vec3f(.34,.27,.16)*strip(edge,.221,.235,.009);
-  region += vec3f(.045,.065,.064)*cos(edge*260. + eddy*5.)*outline;
-  region = mix(region,vec3f(.594,.501,.36) + vec3f(eddy*.34),1. - smoothstep(.05,.087,core));
-  region = mix(region,vec3f(.064,.106,.133),1. - smoothstep(.019,.035,core));
-  return mix(c,region,1. - smoothstep(.265,.34,r));
+  let p = q.xz;
+  let r = length(p);
+  let theta = atan2(p.y,p.x+1.e-7) + .0011*uFrame.time;
+  // A meandering six-sided jet surrounds a separate, round cyclone.
+  let spiral = rot(.52/(r+.063)-uFrame.time*.003)*p;
+  let eddy = jetNoise(vec3f(spiral*52.,1.2),footprint/820.);
+  let edge = r*(1.+.061*cos(6.*theta))+.021*eddy;
+  let blur = min(.08,footprint/saturnRadius);
+  let cap = 1.-smoothstep(.213-blur,.251+blur,edge);
+  let jet = strip(edge,.216,.237,.014+blur);
+  let haze = mix(c,vec3f(.57,.535,.47)+vec3f(.19*eddy),.46*cap);
+  var region = haze*(1.+.26*eddy*cap)+vec3f(.063,.051,.036)*jet;
+  let core = r+.008*eddy;
+  region = mix(region,vec3f(.48,.397,.31)+vec3f(.24*eddy),.56*(1.-smoothstep(.026,.082+blur,core)));
+  region *= 1.-.46*(1.-smoothstep(.005,.032+blur,core));
+  return mix(c,region,1.-smoothstep(.275,.34,r));
 }
 
 fn saturnOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
@@ -29,7 +29,7 @@ fn saturnOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
   let mu: f32 = sat(dot(normal,-rd));
   let L: f32 = dot(normal,light);
   let distanceKm: f32 = length(uFrame.center[6]*saturnRadius + n*cloudRadius(q));
-  let footprint: f32 = distanceKm*max(.00115,2.*uFrame.fov/uFrame.size.y)/sqrt(max(.08,mu));
+  let footprint: f32 = distanceKm*(2.*uFrame.fov/uFrame.size.y)/sqrt(max(.08,mu));
   var geo: vec3f = q;
   let parts1 = rot(.62 - .00017*uFrame.time)*geo.xz;
   geo.x = parts1.x;
@@ -44,7 +44,7 @@ fn saturnOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
   let y: f32 = lat + wind*.015;
   let belts: f32 = jetNoise(vec3f(y*54.,10.,1.),footprint/1030.);
   let shear: f32 = jetNoise(vec3f(y*220.,.5,4.),footprint/266.);
-  c *= vec3f(1.,.951,.877) + belts*vec3f(.29,.38,.49) + vec3f(.164*shear);
+  c *= vec3f(.934,.883,.824) + belts*vec3f(.29,.38,.49) + vec3f(.164*shear);
   c = mix(c,vec3f(.44,.534,.58) + vec3f(belts*.17),smoothstep(.78,1.,abs(y))*.62);
   if(lat>.93){
     c = polarVortex(c,q,footprint);
@@ -74,19 +74,27 @@ fn saturnOrbit(n: vec3f, rd: vec3f, light: vec3f) -> vec3f {
     c *= 1. + detailWeight*(mass*.6 + .43*relief) + anchor*(bank - .5)*.93;
     c += vec3f(.13,.161,.21)*smoothstep(.11,.38,mass)*detailWeight;
   }
+  // High ammonia streaks brighten the north and south jet boundaries.
+  let swept = rot(.62-.00017*uFrame.time)*l.xz;
+  let sunLocal = vec3f(swept.x,l.y,swept.y);
+  let ribbon = exp(-abs(abs(y)-.52)*20.)+.72*exp(-abs(y-.17)*27.);
+  c = jetCirrus(c,geo,sunLocal,footprint,saturnRadius,3.35,wind+belts,.065+.44*ribbon+.25*abs(belts),vec3f(1.,.914,.726));
   let trans: f32 = saturnTransmission(q,l,footprint);
-  // Rings attenuate the direct beam. Cooler scattered light still reaches
-  // the cloud tops and the upper haze, particularly along the limb.
-  let day: f32 = pow(sat(L),.55);
-  let dusk: f32 = smoothstep(-.17,.19,L);
-  var fill: vec3f = mix(vec3f(.021,.028,.047),vec3f(.172,.131,.089),dusk);
-  let scatter: vec3f = mix(vec3f(.216,.297,.435),vec3f(1.),trans);
-  // Broad ring light reaches the winter hemisphere at low latitudes.
-  let ringLight: f32 = exp(-abs(q.y)*4.6)*smoothstep(.0,.28,abs(l.y));
-  fill += vec3f(.071,.059,.046)*ringLight*smoothstep(-.86,.37,L);
-  c *= fill + vec3f(.959,.976,1.)*day*scatter;
-  let glow: f32 = smoothstep(-.2,.39,L)*mix(.72,1.,trans);
-  c = mix(c,vec3f(.94,.751,.507)*(.02 + glow*.88),exp(-mu*7.7)*.77);
-  c += vec3f(.58,.766,1.)*exp(-mu*19.)*(.028 + .51*glow);
+  // Round the cosine at grazing incidence before applying the cloud
+  // response. Match both value and slope to the daylight and night sides.
+  let width = .125;
+  let t = sat((L+width)/(2.*width));
+  let day = pow(max(L-width,0.)+width*t*t,.72);
+  let dusk = smoothstep(-.24,.35,L);
+  let scatter = mix(vec3f(.215,.265,.34),vec3f(1.),trans);
+  let ringLight = exp(-abs(q.y)*3.8)*smoothstep(0.,.28,abs(l.y));
+  let fill = mix(vec3f(.023,.031,.048),vec3f(.164,.137,.108),dusk)
+           + vec3f(.085,.074,.058)*ringLight*smoothstep(-1.,.34,L);
+  // Use the oblate normal for both the cloud deck and the thin haze.
+  let limb = .48+.52*sqrt(mu);
+  c *= limb*(fill+vec3f(.967,.979,1.)*day*scatter);
+  let glow = smoothstep(-.19,.42,L)*mix(.55,1.,trans);
+  c = mix(c,vec3f(.96,.796,.575)*(.018+.59*glow),exp(-mu*7.7)*.68);
+  c += vec3f(.61,.76,1.)*exp(-mu*19.)*(.012+.32*glow);
   return c;
 }

@@ -138,6 +138,7 @@ fn waterSurface(in_p: vec3f, up: vec3f, rd: vec3f, light: vec3f, t: f32, s: f32,
   // Swell and capillary waves travel at different velocities. Filter the
   // steep components out into a broader reflection as distance grows.
   var normal: vec3f = up;
+  var crest = 0.;
   if(t<.63){
     let weight: f32 = 1. - smoothstep(.12,.63,t);
     let shift: vec3f = (rd - up*dot(up,rd))/vec3f(min(-.068,dot(up,rd)));
@@ -146,7 +147,9 @@ fn waterSurface(in_p: vec3f, up: vec3f, rd: vec3f, light: vec3f, t: f32, s: f32,
       p = start + shift*weight*swell(p);
     }
     let e: vec3f = vec3f(.00037,0.,0.);
-    normal += weight*(vec3f(swell(p)) - vec3f(swell(p + e),swell(p + e.yxy),swell(p + e.yyx)))/vec3f(e.x);
+    let lift = swell(p);
+    crest = weight*smoothstep(.00011,.00036,lift);
+    normal += weight*(vec3f(lift) - vec3f(swell(p + e),swell(p + e.yxy),swell(p + e.yyx)))/vec3f(e.x);
   }
   var foam: f32 = 0.;
   for(var i=1; i<7; i++){
@@ -173,10 +176,13 @@ fn waterSurface(in_p: vec3f, up: vec3f, rd: vec3f, light: vec3f, t: f32, s: f32,
       slope.y += parts4.x;
       slope.x += parts4.y;
     }
-    normal += slope*vec3f(.237,.197,.237)*(.51 + .61*smoothstep(1.,3.,f32(i)));
-    foam += length(slope)*.3;
+    // Resolve each wave train into the broad specular lobe before
+    // the sampling cutoff, including steep, short wind waves.
+    let visible = 1.-smoothstep(1.15,2.3,t*tile.w);
+    normal += visible*slope*vec3f(.237,.197,.237)*(.51 + .61*smoothstep(1.,3.,f32(i)));
+    foam += visible*length(slope)*.3;
   }
-  normal = normalize(normal);
+  normal = normalize(normal-up*dot(normal-up,up));
   let reflected: vec3f = reflect(rd,normal);
   let vertical: f32 = abs(dot(reflected,up));
   let fresnel: f32 = .031 + .84*pow(1. - sat(-dot(normal,rd)),4.6);
@@ -190,8 +196,20 @@ fn waterSurface(in_p: vec3f, up: vec3f, rd: vec3f, light: vec3f, t: f32, s: f32,
   let deck: vec3f = mix(vec3f(.302,.389,.511),sunset,.33 + .54*pow(alignment,12.));
   sky = mix(sky,deck,.83*reflectedCloud);
   let water: vec3f = mix(vec3f(.006,.107,.161),vec3f(.046,.416,.401),shelf);
-  var c: vec3f = mix(water,sky,fresnel);
-  c += vec3f(.56,.86,.95)*smoothstep(.485,.73,foam);
+  // Ground coordinates wrap every 512 km. Half-integer frequencies
+  // keep the noise continuous when flying across that boundary.
+  let flow = uFrame.groundX+p+vec3f(.0021,0.,-.0014)*uFrame.time;
+  let wakes = noise(flow*47.);
+  let breaking = smoothstep(.36,.66,foam+.17*crest+.095*shelf+.11*(wakes-.5));
+  let shallows = shelf*(.45+.55*noise(flow*3.5));
+  let scatter = vec3f(.024,.122,.119)*(crest+.66*shallows)*(.35+.65*alignment);
+  var c = mix(water+scatter,sky,fresnel);
+  if(breaking>0.){
+    let froth = noise(flow*290.+vec3f(2.3*wakes));
+    let lacing = smoothstep(.18,.76,froth+.36*breaking);
+    let cap = breaking*mix(lacing,.61,smoothstep(.3,1.3,t));
+    c = mix(c,vec3f(.73,.861,.89)+sky*.16,cap*.87);
+  }
   c *= 1. - shadow*.48;
   let roughness: f32 = smoothstep(.8,17.,t);
   let glint: f32 = pow(alignment,35.)*.21 + pow(alignment,552.)*.78 + pow(alignment,3210.)*(2.68 - 2.27*roughness);
@@ -338,6 +356,24 @@ fn earthGround(in_up: vec3f, in_rd: vec3f, in_light: vec3f, in_y: f32, height: f
     albedo = mix(albedo,vec3f(.359,.33,.292)*(.89 + .7*soil),cliff);
     albedo = mix(albedo,vec3f(.885,.919,.953),snow*(1. - cliff*.7));
     albedo *= clamp(.96 + (.43*soil + .53*scrub + .52*grit)*(1. - .52*sand),.49,1.39);
+    // Broken canopy on sheltered slopes, wind-scoured outcrops above
+    // it. The same canopy height shades the ground and lights the crowns.
+    let lush = (1.-sand)*(1.-snow)*(1.-cliff)*smoothstep(.005,.083,base.g-base.r);
+    let near = 1.-smoothstep(.45,2.3,t);
+    if(near>0.){
+      let field = uFrame.groundX+p;
+      let grove = noise(field*7.+vec3f(1.6*scrub));
+      let twig = field*119.+vec3f(2.7*grove);
+      let crown = noise(twig);
+      let cover = lush*smoothstep(.21,.74,grove+.37*(soil+scrub));
+      let foliage = mix(vec3f(.037,.093,.031),vec3f(.271,.375,.114),sat(.19+.74*crown+.34*grain));
+      let gap = smoothstep(.26,.65,crown+.28*grove);
+      let shadeLeaf = sat(.56+1.27*(crown-noise(twig+.68*light)));
+      albedo = mix(albedo,foliage*(.46+.69*shadeLeaf+.24*gap),near*cover);
+      let band = sin(plain*487.+scrub*6.+grove*3.);
+      let exposed = cliff*(1.-snow)*near*(1.-smoothstep(.25,1.2,t));
+      albedo *= 1.+exposed*(.12*band+.34*(crown-.5));
+    }
     var shadow: f32 = 1.;
     if(((uFrame.detail!=0 && s>0.) && s<.83)){
       let sunward: vec3f = light - up*s;
