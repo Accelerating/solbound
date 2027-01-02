@@ -102,7 +102,7 @@ fn europaIce(color: vec3f, wall: f32, rift: f32, exposed: ptr<function,f32>) -> 
 // All markings rotate with their moon, including the landmark fissures.
 // The same regional pigments and broad shading supply every solid-surface
 // hit. The orbital model has no camera-local UVs or landing-site switch.
-fn satGeology(in_id: i32, n: vec3f, light: vec3f, km: f32, in_facing: f32, reliefLight: ptr<function,f32>, emission: ptr<function,f32>, iceSlope: ptr<function,vec3f>) -> vec3f {
+fn satGeology(in_id: i32, n: vec3f, light: vec3f, km: f32, in_facing: f32, reliefLight: ptr<function,f32>, iceSlope: ptr<function,vec3f>) -> vec3f {
   let id = in_id;
   var facing = in_facing;
   let px: f32 = km*2.*uFrame.fov/uFrame.size.y/radii[id];
@@ -117,7 +117,6 @@ fn satGeology(in_id: i32, n: vec3f, light: vec3f, km: f32, in_facing: f32, relie
   let grit: f32 = fleck + .38*dust;
   var pigment: vec3f;
   (*reliefLight) = 0.;
-  (*emission) = 0.;
   (*iceSlope) = vec3f(0.);
   let site: vec3f = (q - vec3f(0,0,1))*radii[id];
   if(id==11){
@@ -146,14 +145,11 @@ fn satGeology(in_id: i32, n: vec3f, light: vec3f, km: f32, in_facing: f32, relie
       let floorMask: f32 = sat(dark + tongue*.91)*fade;
       pigment = mix(pigment,vec3f(.13,.095,.08),floorMask);
       (*reliefLight) += .22*dot(p,localSun)*satBand((d - .37)*9.)*fade;
-      (*emission) += floorMask*smoothstep(.89,.99,seed)*satBand((d - .16)*23.);
     }
-    // The only active shield here is centred on the physical caldera.
+    // Sulfur fallout around the guided shield.
     let apron: f32 = satBand(dVent/(11. + 6.*grit));
     pigment = mix(pigment,vec3f(.73,.237,.07),apron*.74);
     pigment = mix(pigment,vec3f(.155,.103,.081),satBand(dVent/3.8));
-    let core: f32 = .76 + footprint*radii[id];
-    (*emission) += satBand(dVent/core)*.76/core;
     pigment *= .97 + .39*grit + .34*(detail1 - .5);
   }else{
     if(id==10){
@@ -278,9 +274,16 @@ fn satelliteOrbit(in_id: i32, in_n: vec3f, in_rd: vec3f, in_light: vec3f, in_km:
     return titanDeck(n,rd,light,facing,s,sunlit);
   }
   var reliefLight: f32;
-  var emission: f32;
+  var emission = 0.;
   var iceSlope: vec3f;
-  var pigment: vec3f = satGeology(id,n,light,km,facing,&reliefLight,&emission,&iceSlope);
+  var pigment: vec3f = satGeology(id,n,light,km,facing,&reliefLight,&iceSlope);
+  if(id==11){
+    let p = (n*uFrame.satelliteFrames[1])*radii[11]-uFrame.ioOrigin.xyz;
+    let basin = ioBasin(p,ioCount);
+    let lava = ioLava(basin,km*2.*uFrame.fov/uFrame.size.y);
+    pigment = mix(pigment,vec3f(.104,.072,.059),lava.x*.93);
+    emission = lava.y+.081*lava.z;
+  }
   var nl: f32 = sat(s + reliefLight);
   var fill: vec3f = vec3f(0.);
   var normal: vec3f = n;

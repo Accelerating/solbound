@@ -1,4 +1,5 @@
 import {bodies,earthAxes,moonAxes,marsAxes,add,sub,scale,norm,dot,cross,clamp,smooth} from './flight.js'
+import {ioRelief} from './io.js'
 
 // Kilometres per repeat, from large ridges to individual grains.
 export const earthWidths=[93.7,12.64,1.58,.217,.0271,.00342,.00044]
@@ -129,14 +130,7 @@ function satelliteTerrain(body,n,field){
     const value=(w[0]?w[0]*read(field,z,y):0)+(w[1]?w[1]*read(field,x,z):0)+(w[2]?w[2]*read(field,x,y):0)
     height+=(value/sum-(i?.5:.25))*satelliteGains[i]
   }
-  // One shield, shared with satLayer. Only the background tile repeats.
-  if(body.id===11&&v[2]>.99){
-    const d=Math.hypot(v[0]*body.r+3,v[1]*body.r-8)
-    if(d<7.8){
-      const rim=(d-.8)*4
-      height+=1.87*(1-ramp(.52,7.8,d))**1.8-.45*(1-ramp(.52,.83,d))+.18*Math.exp(-rim*rim)
-    }
-  }
+  if(body.id===11)height+=ioRelief(v)
   return body.id===12?Math.max(0,height):height
 }
 function geographic(n,axes){

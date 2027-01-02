@@ -7,7 +7,8 @@
 <pre>Loading flight…</pre>
 <script type="module">
 import {galacticAxes} from '/src/starfield.js'
-import {Flight,bodies,add,scale,earthSite,earthAxes} from '/src/flight.js'
+import {localVector} from '/src/ephemeris.js'
+import {Flight,bodies,add,scale,earthSite,earthAxes,satelliteSite,len,sub} from '/src/flight.js'
 import {createRenderer} from '/src/gpu/render.js'
 
 const params=new URLSearchParams(location.search)
@@ -84,8 +85,38 @@ function surface(body){
   }]
 }
 
-// Freeze a point on a guided approach without changing its orientation.
+function ioSite(body){
+  if(body?.id!==11||!params.has('lat')&&!params.has('lon'))return null
+  const coordinate=key=>params.get(key)?.trim()?Number(params.get(key)):NaN
+  const site=satelliteSite(body,coordinate('lat'),coordinate('lon'))
+  if(!site)throw Error('Invalid Io coordinates')
+  return site
+}
+
+// Freeze a point on a guided approach or a fixed material comparison.
 function still(body){
+  if(body?.id===11){
+    const site=ioSite(body)
+    if(site){
+      const altitude=Number(params.get('km')??850)
+      if(!(altitude>=0&&altitude<=2300))throw Error('Invalid Io viewpoint')
+      return [0,0,60,()=>{
+        const f=Flight.mapOrbit(body,true,site)
+        f.pos=add(body.pos,scale(site,body.r+altitude))
+        f.refresh()
+        return f
+      }]
+    }
+    if(params.get('view')==='shield'){
+      return [0,0,60,()=>{
+        const f=Flight.trial(body,true)
+        f.pos=add(body.pos,scale(f.normal,body.r+6))
+        f.refresh()
+        f.orient(add(body.landscape[1],scale(f.normal,-.52)),f.normal)
+        return f
+      }]
+    }
+  }
   // Hold the Gulf of Guinea in view to compare open water and cloud cover.
   if(body?.id===3&&params.get('view')==='ocean'){
     const site=earthSite(-12,Number(params.get('lon')??3))
@@ -109,10 +140,11 @@ function still(body){
     f.orient(galacticAxes[2],[0,1,0])
     return f
   }]
-  if(!passes[body?.id])throw Error('Choose the Sun or a giant planet')
+  const approach=body?.id===11?()=>Flight.satelliteApproach(body):passes[body?.id]
+  if(!approach)throw Error('Choose the Sun, a giant planet or Io')
   const seconds=Number(params.get('seconds')??3)
   if(!(seconds>=0&&seconds<=70))throw Error('Choose 0–70 seconds')
-  return [Math.round(seconds*60),0,60,passes[body.id]]
+  return [Math.round(seconds*60),0,60,approach]
 }
 
 function survey(body){
@@ -146,7 +178,9 @@ async function journeys(){
   const results=[]
   try{
     for(const b of targets){
-      const f=(special?(b.primary?Flight.satelliteApproach(b):passes[b.id]()):new Flight()).startClock()
+      const site=ioSite(b)
+      const spawn=()=>b.primary?Flight.satelliteApproach(b):passes[b.id]()
+      const f=(site?Flight.mapOrbit(b,true,site):special?spawn():new Flight()).startClock()
       await draw.warm(b.id)
       const phases=[]
       let frames=0,ticks=0
@@ -174,10 +208,11 @@ async function journeys(){
       }
       report.textContent=JSON.stringify({mode,testing:b.en,results})
       await paint()
-      if(!special&&b.id!==3)await leg('free')
+      if(!site&&!special&&b.id!==3)await leg('free')
       await leg(b.fatal?'dead':'landed')
+      const offsetM=site?Math.round(1000*b.r*len(sub(localVector(f.body,f.normal),site))):undefined
       if(!b.fatal)await leg('free')
-      results.push({body:b.en,phases,frames,ticks})
+      results.push({body:b.en,phases,frames,ticks,offsetM})
     }
     report.textContent=JSON.stringify({key:'journeys',renderer:canvas.dataset.renderer,mode,special,results})
     document.body.dataset.state='done'

@@ -5,6 +5,7 @@ import {
   add,sub,scale,norm,len,dot
 } from '../src/flight.js'
 import {worldVector,localVector} from '../src/ephemeris.js'
+import {calderas,ioFrame} from '../src/io.js'
 import {terrainSampler,satelliteTiles,satelliteWidths,satelliteCoords} from '../src/terrain.js'
 
 test('Each outer moon has a near side, a hidden far side and a view of its primary at the landing site',()=>{
@@ -228,7 +229,47 @@ test('Orbital markings and the near field agree on the landing site after rotati
   }
 })
 
-test('Io has a single raised volcanic rim even where the background elevation tile repeats',()=>{
+test('Each orbital Io vent enters the local trace in the same place, with no overlapping aprons',()=>{
+  const b=bodies[11]
+  const {ioVents}=ioFrame()
+  assert.equal(ioVents.length,4*calderas.length)
+  for(const [i,vent] of calderas.entries()){
+    const [x,y,z,r]=vent
+    assert.ok(Math.abs(Math.hypot(x,y,z)-b.r)<1e-8)
+    const axis=b.landscape.reduce((n,a,k)=>add(n,scale(a,vent[k]/b.r)),[0,0,0])
+    const local=ioFrame(axis)
+    const at=local.ioVents.slice(0,4*local.ioOrigin[3])
+    assert.ok(at.some((v,j)=>j%4===3&&v===ioVents[4*i+3]&&Math.hypot(...at.slice(j-3,j))<1e-6))
+    for(let j=0;j<i;j++){
+      const [a,c,d,r2]=calderas[j]
+      assert.ok(Math.hypot(x-a,y-c,z-d)>Math.max(8,3*r)+Math.max(8,3*r2))
+    }
+  }
+})
+
+test('Both prominent Io calderas have a lower floor and a physical rim at the orbital aim point',()=>{
+  const b=bodies[11]
+  const field={width:1,height:1,stride:3,data:new Uint8Array([64,0,128])}
+  const sample=terrainSampler(b,{field})
+  for(const [lat,lon,r] of [[3.16491,-122.8686,17.13],[-2.73116,-132.75369,18.1]]){
+    const site=satelliteSite(b,lat,lon)
+    const f=Flight.mapOrbit(b,true,site)
+    const floor=sample(f.aimSite)
+    assert.ok(floor<-.2)
+    const rim=satelliteSite(b,lat+1.12*r/b.r*180/Math.PI,lon)
+    assert.ok(sample(rim)>floor+.52)
+    f.guide()
+    for(let i=0;i<5400&&f.guided;i++){
+      if(!f.hasTerrain&&f.nearGround)f.bindTerrain(b,sample)
+      f.step(1/60)
+    }
+    assert.equal(f.phase,'landed')
+    assert.ok(len(sub(f.normal,site))*b.r<.01)
+    assert.ok(Math.abs(len(sub(f.pos,b.pos))-b.r-floor)<.01)
+  }
+})
+
+test('Io’s guided shield does not repeat with the background elevation tile',()=>{
   const b=bodies[11]
   const field={width:1,height:1,stride:3,data:new Uint8Array([64,0,128])}
   const sample=terrainSampler(b,{field})

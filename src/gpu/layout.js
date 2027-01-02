@@ -1,3 +1,5 @@
+import {calderas} from '../io.js'
+
 // Uniform members are aligned to 16 bytes. Matrices use one slot per column.
 export const fields={
   alt:["f32",1],
@@ -37,6 +39,8 @@ export const fields={
   impactUV:["vec2f",1],
   incident:["vec4f",1],
   instruments:["vec4f",1],
+  ioVents:["vec4f",calderas.length],
+  ioOrigin:["vec4f",1],
   jupiterAxes:["mat3x3f",1],
   hull:["vec3f",1],
   joints:["vec2f",1],

@@ -16,11 +16,11 @@ const modules={
   rockyDisk:'sky ray hit '+rocks+' rockyDisk',
   venusDisk:'sky ray hit venus venusDisk',
   giantDisk:'sky ray hit '+giants+' giantDisk',
-  outerDisk:'sky ray hit satellite outerDisk',
+  outerDisk:'sky ray hit io satellite outerDisk',
   rings:'sky ray hit '+rings+' mars rings',
   earth:'sky ray hit '+terrain+'earth earth-terrain earth-pass',
   rock:'sky ray hit '+terrain+rocks+' impact rock-pass',
-  moon:'sky ray hit '+terrain+'satellite satellite-local moon-pass',
+  moon:'sky ray hit '+terrain+'io satellite satellite-local moon-pass',
   venus:'sky ray '+terrain+'venus venus-local venus-pass',
   storm:'sky ray '+giants+' jupiter-storm saturn-skim polar-haze neptune-jet giant storm-pass',
   plunge:'sky ray sun solar-pass',finish:'sky film finish'
@@ -79,6 +79,7 @@ ${members.join('\n')}
 @group(0) @binding(2) var globe: sampler;
 @group(0) @binding(3) var tiled: sampler;
 const radii = array<f32,14>(${bodies.map(b=>b.r).join(',')});
+const ioCount = ${fields.ioVents[1]};
 const satGain = array<f32,5>(${satelliteGains.join(',')});
 var<private> screen: vec2f;
 var<private> pixel: vec4f;

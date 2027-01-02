@@ -3,6 +3,7 @@ import {atlases,rocky} from './textures.js'
 import {FrameScheduler,Resolution,History,flightDelta} from '../quality.js'
 import {targets} from './targets.js'
 import {identity,localVector,worldVector} from '../ephemeris.js'
+import {ioFrame} from '../io.js'
 import {impactFrame,earthWidths,venusWidths,satelliteTiles,openOcean} from '../terrain.js'
 import {failure,portLoss,separation,hullOffset,iceStrikes,breachAt} from '../failure.js'
 import {LightMeter} from '../light.js'
@@ -149,6 +150,7 @@ export async function createRenderer(canvas,initialFlight,{mode='balanced',mark,
       landingFrame:response.frame,engines:response.engines,searchlight:response.lamp,
       saturnSize:[saturnEquator,saturnPole],neptunePole:local(neptunePole),venusUp:normal,
       ringEye:saturnAxes.map(axis=>dot(axis,ringLocal)),
+      ...ioFrame(id===11&&f.alt<180?normal:null),
       satelliteFrames:f.world.slice(10).flatMap(b=>frame(b.id,b.landscape).flat()),
       skySun:light.skySun,photometry:[light.gain,light.starlight,light.light,light.scene],
       crescent:[...local(light.glint),light.gap],sun:local(sub(f.world[0].pos,f.pos)),

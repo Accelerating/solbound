@@ -15,6 +15,18 @@
 
 1280 × 720 高画质，预热 30 帧再采样 60 帧。非洲西岸均衡档修改前帧间隔中位数 33.3 毫秒，修改后三轮为 33.7、34.2、34.7 毫秒，最长分别为 124.8、182.8、130.5 毫秒，第二轮开启诊断。南美洲均衡档与轻量档默认机位的中位数均为 33.3 毫秒。慢帧原因及连续转向时的表现待复查。
 
+## 木卫一火山
+
+[850 千米双火山](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=io&lat=3.16491&lon=-122.8686&km=850) · [63 千米盆地](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=io&lat=3.16491&lon=-122.8686&km=63) · [6 千米熔岩湖](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=io&lat=3.16491&lon=-122.8686&km=6) · [6 千米斜看小火山](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=io&view=shield) · [地面方向](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=io&seconds=24)
+
+原先轨道以噪声绘制发光环，近景仅在专用航线保留熔岩。现将原轨道分布中的 103 处火山中心固定为游戏经纬度，与专用航线的小火山共用坑形和岩浆分布。坑壁、盆底和小火山溢流缺口参与碰撞。岩壳裂缝和熔岩亮度是材质效果，着陆规则保持不变。
+
+2027-01-02 在 Mac 的 Ego Lite 上以[右侧火山均衡档](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=io&lat=3.16491&lon=-122.8686)和[左侧火山轻量档](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=io&lat=-2.73116&lon=-132.75369&mode=lite&hdr=0)分别自动下降、着陆并起飞。每条回放 1528 个物理步，抽查 132 帧。两次落点与目标中心相距约 12 米和 0 米（取整至米）。[专用航线](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=io&passes=1)完成 1983 个物理步，抽查 170 帧。全部 WebGPU 管线编译通过。
+
+6 千米斜看小火山的固定机位采用 1280 × 720 均衡高画质，预热 30 帧再采样 60 帧，帧间隔中位数 37.5 毫秒，P95 为 46.9 毫秒，最大值 47.8 毫秒。
+
+`node --test test/satellites.test.js` 检查全部活动火山的局部坐标与范围、两座大火山的坑缘高差、自动着陆和背景地形重复处。Windows 的低空稳定性待复测。
+
 ## 太阳掠飞
 
 [日珥丝束](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=sun&seconds=23.8&mode=lite) · [黑子边缘](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=sun&seconds=28.5) · [舷窗烧蚀](http://127.0.0.1:5173/tools/flight-bench.html?case=still&body=sun&seconds=40) · [完整航线回放](http://127.0.0.1:5173/tools/flight-bench.html?case=journeys&body=sun&passes=1) · [手动试飞](README.md#致命进近试飞)

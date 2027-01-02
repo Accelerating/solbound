@@ -186,21 +186,10 @@ fn main() {
       plate = .496 + .27*(rock - .5) + .015*(c - .5) + .009*drift - .036*bell(splinter*19.) + .013*(rib - .42);
     }else{
       if(uFrame.moonId==11){
-        // Bake the plain and a mask for small channels. The shield itself is
-        // added in body coordinates so the 72 km repeat cannot clone it.
-        let v: vec2f = p - vec2f(-3.,8.);
-        let d: f32 = length(v) + .49*(rock - .48) + broken;
-        let caldera: f32 = 1. - smoothstep(.52,.83,d);
-        let az: f32 = atan2(v.y,v.x);
-        let channel: f32 = az*10./(2.*PI) + .67*warp.y + .27*rubble + .21*sin(d*1.66) + .35*erosion;
-        let flow: f32 = seam(channel);
-        let branch: f32 = seam(channel*2. + .42*sin(d*1.1) + .5*erosion);
-        let reach: f32 = smoothstep(.35,1.1,d)*(1. - smoothstep(4.1,8.6,d));
-        let lava: f32 = max(bell(flow*19.),.78*bell(branch*25.)*smoothstep(.31,.62,a))*reach;
-        let apron: f32 = bell(flow*5.)*reach;
+        // Only the plain repeats. Basalt and lava follow body-fixed vents.
         let pits: f32 = 1. - smoothstep(.255,.38,rock);
         h = .72*(rolling - .52) + .26*(a - .51) + broken - .11*pits + .17*(1. - ridge);
-        deposit = max(max(.85*lava + .22*apron,caldera),pits*.38 + .48*max(0.,.64 - ridge));
+        deposit = pits*.38 + .48*max(0.,.64 - ridge);
         plate = .5 + (plate - .5)*.57 + .032*(b - .48) - .04*pits + .021*bell((ridge - .64)*14.);
       }else{
         // Flood the depressions at zero height. The shore curves around the

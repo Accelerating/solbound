@@ -29,14 +29,7 @@ fn satLayer(delta: vec3f, w: vec3f, i: i32, t: f32) -> f32 {
     h += w.z*satRead(p.xy,i,lod);
   }
   h = (h - (select(.5,.25,i==0)))*satGain[i];
-  // The only active shield is under the plume. Match satelliteTerrain
-  // in terrain.js, including the central bowl and its raised rim.
-  if(((i==0 && uFrame.nearID==11) && satAxis.z>.99)){
-    var d: f32 = length((satAxis.xy*satRadius - ioVent) + delta.xy);
-    if(d<7.8){
-      h += 1.87*pow(1. - smoothstep(.52,7.8,d),1.8) - .45*(1. - smoothstep(.52,.83,d)) + .18*satBand((d - .8)*4.);
-    }
-  }
+  if(i==0 && uFrame.nearID==11){h += ioHeight(delta);}
   return h;
 }
 
@@ -333,11 +326,10 @@ fn satSurface(in_rd: vec3f, in_ray: vec3f, in_p: vec3f, in_sunDir: vec3f, in_t: 
   let day: f32 = (select(smoothstep(-.105,.105,sunUp),smoothstep(-.16,.19,sunUp),uFrame.nearID==12))*parentLight(uFrame.nearID,t*rd);
   let resolved: f32 = 1. - smoothstep(16.,satRange,t);
   var reliefLight: f32 = 0.;
-  var emission: f32 = 0.;
   var regional: vec3f = vec3f(0.);
   var iceSlope: vec3f = vec3f(0.);
   if(uFrame.nearID!=12){
-    regional = satGeology(uFrame.nearID,landscape*radial,sunDir,t,sat(-dot(ray,radial)),&reliefLight,&emission,&iceSlope);
+    regional = satGeology(uFrame.nearID,landscape*radial,sunDir,t,sat(-dot(ray,radial)),&reliefLight,&iceSlope);
   }
   var h = 0.;
   if(uFrame.nearID==12){ h = satGround(p,w,t); }
@@ -391,7 +383,7 @@ fn satSurface(in_rd: vec3f, in_ray: vec3f, in_p: vec3f, in_sunDir: vec3f, in_t: 
       slope.y += parts5.y;
       grain += close*dot(cells,vec3f(.11,.069,.043));
     }
-    let parts6 = select(.81,.63,uFrame.nearID==11);
+    let parts6 = select(.81,.94,uFrame.nearID==11);
     slope.x *= parts6;
     slope.y *= parts6;
     if(uFrame.nearID==10){
@@ -429,37 +421,44 @@ fn satSurface(in_rd: vec3f, in_ray: vec3f, in_p: vec3f, in_sunDir: vec3f, in_t: 
   var albedo: vec3f;
   var col: vec3f;
   if(uFrame.nearID==11){
-    // The relief tile repeats but the active lava and plume do not.
-    let ventDistance: f32 = length((radial - vec3f(0,0,1))*satRadius - vec3f(ioVent,0.));
-    let activeVent: f32 = 1. - smoothstep(8.,13.,ventDistance);
-    let ash: f32 = .38*(1. - smoothstep(.33,.429,terrain.b));
-    pigment = mix(ash,pigment,activeVent);
-    let cinder: f32 = smoothstep(.067,.51,length(slope.xy) + .21*grain);
-    let clinker: f32 = smoothstep(.17,.62,weather + .24*cinder + .31*grain + .9*pigment);
-    let deposit: f32 = sat(.42 + grain*1.32 - weather*.85 + .12*cinder);
-    var sulfur: vec3f = mix(vec3f(.412,.137,.055),vec3f(.979,.793,.398),smoothstep(.04,.64,deposit));
-    sulfur = mix(sulfur,vec3f(.931,.88,.753),smoothstep(.51,.92,deposit));
-    let charred: f32 = sat(.83*clinker + smoothstep(.054,.33,pigment) + .19*crack + .52*smoothstep(.13,.36,grain)*cinder);
-    let rock: vec3f = mix(sulfur,vec3f(.143,.106,.094),charred)*clamp(.85 + grain + .35*weather,.5,1.39);
-    albedo = mix(regional,rock,resolved*(.57 + .43*charred));
-    let flow: f32 = noise(coord*464. + vec3f(uFrame.time*.13));
-    let crust: f32 = sat(.44 + .75*weather + .41*grain + .55*(flow - .5) - .52*crack);
-    let molten: f32 = smoothstep(.32,.86,pigment + .12*crack - .235*crust);
-    let core: f32 = molten*smoothstep(.48,.93,pigment - .52*crust);
-    // Split the cooling rafts only where hot material is already present.
-    let ember = smoothstep(.24,.75,crack+.18*cinder)*smoothstep(.10,.49,pigment);
-    let skin = (1.-molten)*ember*(.76+.24*flow);
-    albedo *= 1.-.29*clinker*resolved;
-    col = albedo*(ambient + diffuse*mix(vec3f(1.),vec3f(1.14,1.01,.87),resolved))*ao;
-    var lava: vec3f = vec3f(1.62,.201,.019)*molten*(.52 + .46*flow) + vec3f(1.27,.662,.117)*core;
-    lava += vec3f(.41,.076,.012)*pigment*pigment;
-    // A coarse footprint gathers the neighbouring hot channels. Their
-    // light reaches the cooler banks even on the night side.
-    let pool: f32 = satSample(coord,w,4.).a;
-    let spill: f32 = smoothstep(.07,.64,pool)*(1. - molten)*activeVent;
-    lava += vec3f(1.28,.55,.092)*core+vec3f(2.21,.385,.033)*skin;
-    col += mix(sulfurGlow*emission,lava*activeVent,resolved);
-    col += vec3f(.95,.258,.041)*spill*resolved*(.41 + .59*cinder)*ao;
+    let basin = ioBasin(p,i32(uFrame.ioOrigin.w));
+    let pixelKm = t*2.*uFrame.fov/uFrame.size.y;
+    let lava = ioLava(basin,pixelKm);
+    let cinder = smoothstep(.09,.61,length(slope.xy)+.28*grain);
+    let chips = (noise(coord*464.+vec3f(7.))-.5)*(1.-smoothstep(.04,.21,pixelKm));
+    let broken = noise(coord*144.+vec3f(1.4*chips))-.5;
+    let rubble = sat(.48+grain*.88-weather*.59+.36*chips+.42*broken-.28*crack);
+    let ledge = smoothstep(.17,.46,rubble+.28*cinder);
+    let sulfur = mix(vec3f(.54,.229,.084),vec3f(.95,.818,.514),rubble);
+    let mantle = mix(regional,sulfur,.31*resolved);
+    let clinker = mix(vec3f(.044,.033,.032),vec3f(.213,.149,.119),rubble);
+    let charred = sat(.91*lava.x+.61*pigment+.23*cinder+.16*crack);
+    let rock = mix(mantle,clinker,charred)*(.56+.73*rubble+.11*ledge);
+    let distant = mix(regional,vec3f(.104,.072,.059),lava.x*.93);
+    albedo = mix(distant,rock,resolved);
+    col = albedo*(ambient+diffuse)*ao;
+    if(basin.w>0.){
+      // Cool rafts interrupt the hot cracks. Keep an averaged orange
+      // glow once these details become subpixel in the orbital view.
+      let crust = .49*broken+.36*chips+.53*grain+.31*weather-.22*crack;
+      var heat = max(0.,lava.y*(1.-.78*crust));
+      // Resolve metre-scale blocks inside the hot channels. Tile origins
+      // are wrapped by whole noise periods, including at touchdown.
+      if(t<3. && lava.y>.025){
+        let slabs = noise(coord*1472.+vec3f(1.4*chips));
+        let flakes = noise(coord*4608.+vec3f(2.1*slabs));
+        let fault = abs(slabs-.47+.22*(flakes-.5)+.1*grain);
+        let seam = 1.-smoothstep(.016,.082,fault);
+        let dark = smoothstep(.04,.24,fault);
+        let scoria = heat*(1.-.64*dark)+(.6*seam+.21*crack)*smoothstep(.09,.58,heat);
+        heat = mix(heat,scoria,1.-smoothstep(.43,3.,t));
+      }
+      let melt = smoothstep(.14,.95,heat);
+      let core = smoothstep(.67,1.25,heat);
+      let ember = vec3f(2.31,.298,.025)*melt+vec3f(1.95,1.14,.28)*core;
+      let spill = vec3f(.46,.09,.015)*lava.z*(.31+.59*cinder+.33*rubble)*ao;
+      col += mix(sulfurGlow*(lava.y+.081*lava.z),ember+spill,resolved);
+    }
   }else{
     if(uFrame.nearID==12){
       let wet: f32 = smoothstep(.06,.91,pigment - .19*weather);
